@@ -29,14 +29,26 @@ dp.message.register(handlers.successful_payment)
 
 # ================== ربط لوحة التحكم ==================
 dp.message.register(admin.cmd_admin)
-dp.callback_query.register(admin.pending_groups)
-dp.callback_query.register(admin.approve_grp)
-dp.callback_query.register(admin.create_giveaway_start)
-dp.message.register(admin.process_giveaway_title)
-dp.message.register(admin.process_giveaway_prize)
+
+# ✅ Callbacks مع الفلاتر الصحيحة
+dp.callback_query.register(admin.pending_groups, F.data == "admin_pending_groups")
+dp.callback_query.register(admin.approve_grp, F.data.startswith("app_grp_"))
+dp.callback_query.register(admin.create_giveaway_start, F.data == "admin_create_giveaway")
+
+# ✅ رسائل مع الفلاتر الصحيحة (حالات FSM)
+dp.message.register(
+    admin.process_giveaway_title,
+    F.text,
+    admin.AdminStates.waiting_for_giveaway_title
+)
+dp.message.register(
+    admin.process_giveaway_prize,
+    F.text,
+    admin.AdminStates.waiting_for_giveaway_prize
+)
 
 # ================== ربط الميزات الإضافية ==================
-# ✅ تم إصلاح الفلتر — نستخدم lambda بدلاً من F.new_chat_members مباشرة
+# ✅ تم إصلاح الفلتر — نستخدم lambda بدلاً من F.new_chat_members
 dp.message.register(
     welcome_new_member,
     lambda msg: bool(msg.new_chat_members)
