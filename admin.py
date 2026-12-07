@@ -36,6 +36,105 @@ async def smart_edit(call, text, reply_markup=None, parse_mode=None):
     except Exception:
         await call.message.answer(text, reply_markup=reply_markup, parse_mode=parse_mode)
 
+# ================================================================
+# 🆕🆕🆕 نظام الإشعارات الذكي
+# ================================================================
+async def notify_user(bot, user_id, title, message, buttons=None):
+    """إرسال إشعار للمستخدم"""
+    try:
+        text = f"🔔 **{title}**\n\n{message}"
+        await bot.send_message(
+            user_id,
+            text,
+            reply_markup=buttons,
+            parse_mode="Markdown"
+        )
+        return True
+    except Exception:
+        return False
+
+async def notify_admin(bot, title, message, buttons=None):
+    """إرسال إشعار للأدمن"""
+    try:
+        text = f"⚠️ **{title}**\n\n{message}"
+        await bot.send_message(
+            ADMIN_ID,
+            text,
+            reply_markup=buttons,
+            parse_mode="Markdown"
+        )
+        return True
+    except Exception:
+        return False
+
+# ================== إشعارات جاهزة ==================
+async def notify_ad_approved(bot, user_id, ad_id):
+    await notify_user(bot, user_id, "✅ إعلانك تم قبوله", 
+                     f"🆔 رقم الإعلان: #{ad_id}\n\n📢 تم بثه في القنوات المقبولة\n\n⭐ مكافأة: +10 نقاط")
+
+async def notify_ad_rejected(bot, user_id, ad_id, reason="لا يناسب سياسة البوت"):
+    await notify_user(bot, user_id, "❌ إعلانك تم رفضه",
+                     f"🆔 رقم الإعلان: #{ad_id}\n\n📝 السبب: {reason}\n\n💡 يمكنك إرسال إعلان جديد")
+
+async def notify_commercial_active(bot, user_id, ad_id, channels_count):
+    await notify_user(bot, user_id, "📢 إعلانك التجاري نشط!",
+                     f"🆔 رقم الإعلان: #{ad_id}\n\n"
+                     f"📊 تم النشر في {channels_count} قناة\n"
+                     f"👁️ تابع الإحصائيات من /balance")
+
+async def notify_exchange_verified(bot, user_id, points, channel_size):
+    await notify_user(bot, user_id, "🔄 تم قبول تبادل المتابعين!",
+                     f"⭐ حصلت على {points} نقطة\n\n"
+                     f"📊 قناتك: {channel_size} مشترك\n"
+                     f"⏰ إعلانك سيُنشر في الدفعة القادمة")
+
+async def notify_new_referral(bot, referrer_id, new_user_id):
+    points = await db.get_setting("points_per_referral", 20)
+    await notify_user(bot, referrer_id, "🎉 صديق جديد انضم!",
+                     f"👤 المستخدم: {new_user_id}\n"
+                     f"⭐ مكافأتك: +{points} نقطة\n\n"
+                     f"📊 تابع إحصائياتك من دعوة الأصدقاء")
+
+async def notify_giveaway_winner(bot, user_id, giveaway_title, prize):
+    await notify_user(bot, user_id, "🏆 مبروك الفوز!",
+                     f"🎁 الفعالية: {giveaway_title}\n"
+                     f"💰 الجائزة: {prize}\n\n"
+                     f"📩 تواصل مع المطور لاستلام الجائزة")
+
+async def notify_badge_earned(bot, user_id, badge_name, badge_emoji):
+    await notify_user(bot, user_id, "🏅 ترقية وسام!",
+                     f"🎖️ وسامك الجديد: {badge_emoji} {badge_name}\n\n"
+                     f"🎉 استمر في التفاعل للوصول للوسام التالي")
+
+async def notify_new_group_request(bot, chat_id, title, chat_type):
+    icon = "📢" if chat_type == "channel" else "👥"
+    await notify_admin(bot, "🆕 طلب انضمام جديد",
+                      f"{icon} {title}\n🆔 {chat_id}\n\n"
+                      f"راجع الطلب من /admin")
+
+# ================================================================
+# 🆕🆕🆕 دالة اختبار الأزرار
+# ================================================================
+async def test_buttons(message: Message):
+    """اختبار كل الأزرار"""
+    if message.from_user.id != ADMIN_ID:
+        return
+    await message.answer(
+        "🧪 **اختبار الأزرار**\n\n"
+        "اضغط كل زر وأخبرني ماذا حدث:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="1️⃣ دعوة صديق", callback_data="invite_friends"),
+             InlineKeyboardButton(text="2️⃣ المطور", callback_data="developer_info")],
+            [InlineKeyboardButton(text="3️⃣ إعلان تجاري", callback_data="commercial_ad"),
+             InlineKeyboardButton(text="4️⃣ تبادل", callback_data="exchange_ad")],
+            [InlineKeyboardButton(text="5️⃣ مهام", callback_data="daily_quests"),
+             InlineKeyboardButton(text="6️⃣ وسام", callback_data="my_badge")],
+            [InlineKeyboardButton(text="7️⃣ رصيد", callback_data="show_balance"),
+             InlineKeyboardButton(text="8️⃣ سحوبات", callback_data="show_giveaways")]
+        ]),
+        parse_mode="Markdown"
+    )
+
 # ================== الدخول للوحة ==================
 async def cmd_admin(message: Message):
     if message.from_user.id != ADMIN_ID:
@@ -159,6 +258,16 @@ async def approve_grp(call: CallbackQuery):
     try:
         chat = await call.bot.get_chat(chat_id)
         icon = "📢" if chat.type == "channel" else "👥"
+        
+        # ✅ إشعار صاحب القناة
+        c = await db.get_conn()
+        cur = await c.execute("SELECT owner_id FROM groups WHERE chat_id = ?", (chat_id,))
+        row = await cur.fetchone()
+        if row and row[0]:
+            await notify_user(call.bot, row[0], "✅ تم قبول قناتك!",
+                            f"{icon} {chat.title}\n\n"
+                            f"🎉 الآن يمكنك استخدام تبادل المتابعين والإعلانات")
+        
         await call.message.answer(f"✅ تم قبول {icon} {chat.title}")
     except Exception:
         await call.message.answer(f"✅ تم قبول الشات {chat_id}")
@@ -206,14 +315,28 @@ async def pending_ads(call: CallbackQuery):
 async def approve_ad(call: CallbackQuery):
     await call.answer()
     ad_id = int(call.data.split("_")[2])
+    
+    # جلب بيانات الإعلان
+    ad = await db.get_ad_by_id(ad_id)
     await db.update_ad_status(ad_id, 1)
-    await call.message.answer(f"✅ تم قبول الإعلان #{ad_id}")
+    
+    # ✅ إرسال إشعار لصاحب الإعلان
+    if ad:
+        await notify_ad_approved(call.bot, ad['user_id'], ad_id)
+    
+    await call.message.answer(f"✅ تم قبول الإعلان #{ad_id} وإشعار المستخدم")
 
 async def reject_ad(call: CallbackQuery):
     await call.answer()
     ad_id = int(call.data.split("_")[2])
+    
+    ad = await db.get_ad_by_id(ad_id)
     await db.update_ad_status(ad_id, 2)
-    await call.message.answer(f"❌ تم رفض الإعلان #{ad_id}")
+    
+    if ad:
+        await notify_ad_rejected(call.bot, ad['user_id'], ad_id)
+    
+    await call.message.answer(f"❌ تم رفض الإعلان #{ad_id} وإشعار المستخدم")
 
 # ================== جدولة البث ==================
 async def schedule_ad(call: CallbackQuery, state: FSMContext):
@@ -538,6 +661,12 @@ async def approve_commercial_ad(call: CallbackQuery):
     await call.answer()
     ad_id = int(call.data.split("_")[2])
     await db.update_commercial_ad_status(ad_id, "active")
+    
+    # إشعار المستخدم
+    ad = await db.get_commercial_ad(ad_id)
+    if ad:
+        await notify_commercial_active(call.bot, ad['user_id'], ad_id, 10)
+    
     await call.message.answer(f"✅ تم قبول الإعلان التجاري #{ad_id} وبدأ البث")
 
 async def reject_commercial_ad(call: CallbackQuery):
@@ -596,6 +725,7 @@ async def verify_all_exchange(call: CallbackQuery):
                 await db.update_exchange_ad_status(ad_id, "verified")
                 points = await db.calculate_exchange_points(channel_size)
                 await db.earn_points(user_id, points, f"تبادل متابعين - {channel_size} مشترك")
+                await notify_exchange_verified(call.bot, user_id, points, channel_size)
                 verified += 1
             else:
                 failed += 1
@@ -687,7 +817,6 @@ async def admin_coupons(call: CallbackQuery):
     """عرض وإدارة الكوبونات"""
     await call.answer()
     
-    # جلب الكوبونات النشطة
     c = await db.get_conn()
     cur = await c.execute("SELECT * FROM coupons WHERE is_active = 1")
     coupons = await cur.fetchall()
@@ -1022,7 +1151,9 @@ async def approve_payment(call: CallbackQuery):
         user_id, amount = order
         await db.add_balance(user_id, amount)
         await db.add_payment(user_id, amount, "manual_transfer")
-        await call.message.answer(f"✅ تم قبول الطلب #{order_id} وإضافة {amount} ريال.")
+        await notify_user(call.bot, user_id, "✅ تم قبول طلب الدفع",
+                         f"💰 تم إضافة {amount} ريال إلى رصيدك")
+        await call.message.answer(f"✅ تم قبول الطلب #{order_id} وإشعار المستخدم")
     else:
         await call.message.answer(f"✅ تم قبول الطلب #{order_id}.")
 
