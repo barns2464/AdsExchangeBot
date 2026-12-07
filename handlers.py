@@ -36,10 +36,36 @@ spam_tracker = {}
 # 🆕 دالة ذكية: تعديل في المكان، وإذا فشل يرسل جديدة
 # ================================================================
 async def smart_edit(call, text, reply_markup=None, parse_mode=None):
+    """تعدل الرسالة في مكانها، وإذا فشلت ترسل رسالة جديدة"""
     try:
         await call.message.edit_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
     except Exception:
         await call.message.answer(text, reply_markup=reply_markup, parse_mode=parse_mode)
+
+# ================================================================
+# 🆕🆕🆕 دالة smart_step: تحذف القديمة وترسل جديدة في مكانها
+# ================================================================
+async def smart_step(message: Message, state: FSMContext, text, reply_markup=None, parse_mode=None):
+    """
+    تحذف الرسالة السابقة وترسل جديدة في مكانها.
+    تعطي انطباع 'لوحة واحدة تتغير' بدون تراكم.
+    """
+    data = await state.get_data()
+    last_msg_id = data.get('last_message_id')
+    
+    # حذف الرسالة القديمة
+    if last_msg_id:
+        try:
+            await message.bot.delete_message(message.chat.id, last_msg_id)
+        except Exception:
+            pass
+    
+    # إرسال الرسالة الجديدة
+    new_msg = await message.answer(text, reply_markup=reply_markup, parse_mode=parse_mode)
+    
+    # حفظ ID الرسالة الجديدة
+    await state.update_data(last_message_id=new_msg.message_id)
+    return new_msg
 
 # ================== التحقق من الاشتراك الإجباري ==================
 async def check_subscription(user_id: int, bot: Bot) -> bool:
@@ -85,34 +111,29 @@ async def cmd_start(message: Message):
     user_id = message.from_user.id
     username = message.from_user.username or ""
     
-    # تسجيل المستخدم
     await db.add_user(user_id, username)
     
-    # معالجة الإحالة (Deep Link)
+    # معالجة الإحالة
     args = message.text.split() if message.text else []
     if len(args) > 1 and args[1].startswith("REF_"):
         ref_code = args[1]
-        # البحث عن صاحب الكود
         c = await db.get_conn()
         cur = await c.execute("SELECT user_id FROM users WHERE referral_code = ?", (ref_code,))
         referrer = await cur.fetchone()
         if referrer and referrer[0] != user_id:
             success, msg = await db.process_referral(user_id, referrer[0])
             if success:
-                await message.answer(f"🎉 تم تفعيل كود الإحالة! حصلت على 10 نقاط")
+                await message.answer(f"🎉 تم تفعيل كود الإحالة! حصلت على 20 نقطة")
     
-    # التحقق من الاشتراك
     if not await check_subscription(user_id, message.bot):
         await send_subscription_message(message)
         return
     
-    # حماية السبام
     spam_protected = await db.get_setting("spam_protection", 1)
     if spam_protected and not check_spam(user_id):
         await message.answer("⚠️ تم إيقافك مؤقتاً بسبب الإرسال السريع.")
         return
     
-    # جلب بيانات المستخدم الكاملة
     user_data = await db.get_user_full(user_id)
     balance = user_data['balance'] if user_data else 0
     is_vip = user_data['is_vip'] if user_data else 0
@@ -120,31 +141,26 @@ async def cmd_start(message: Message):
     badge = user_data['badge'] if user_data else 'bronze'
     level = user_data['level'] if user_data else 1
     
-    # معلومات الوسام
     badge_info = await db.get_badge_info(badge)
     
-    # مكافأة الدخول اليومي
     today = datetime.now().strftime("%Y-%m-%d")
     last_login = user_data['last_daily_login'] if user_data else None
     
     daily_msg = ""
     if last_login != today:
-        # تحديث آخر دخول
         c = await db.get_conn()
         await c.execute("UPDATE users SET last_daily_login = ? WHERE user_id = ?", (today, user_id))
         await c.commit()
         
-        # إكمال مهمة الدخول اليومي
         completed, pts = await db.complete_quest(user_id, 'daily_login')
         if completed:
             daily_msg = f"\n🎁 مكافأة الدخول اليومي: +{pts} نقطة\n"
     
-    # رسالة الترحيب
     welcome_msg = await db.get_auto_message("welcome") or "أهلاً بك في بوت النسر! 🦅"
     
     text = (
         f"{welcome_msg}\n\n"
-        f"👤 المستخدم: {message.from_user.first_name} {badge_info['emoji']} [{badge_info['name']}]\n"
+        f"👤 {message.from_user.first_name} {badge_info['emoji']} [{badge_info['name']}]\n"
         f"📊 المستوى: {level}\n"
         f"💰 الرصيد: {balance} ريال\n"
         f"⭐ النقاط: {points}\n"
@@ -157,7 +173,6 @@ async def cmd_start(message: Message):
 
 # ================== القائمة الرئيسية (زر الرجوع) ==================
 async def show_main_menu(call: CallbackQuery):
-    """✅ handler جديد لزر main_menu"""
     await call.answer()
     user_id = call.from_user.id
     balance, is_vip, points = await db.get_user(user_id)
@@ -193,14 +208,11 @@ async def process_text(message: Message, state: FSMContext):
     group_link = data.get("group_link")
     ad_text = message.text
     
-    # إضافة الإعلان
     ad_id = await db.add_ad(user_id, group_link, ad_text)
     
-    # رسالة تأكيد
     confirm_msg = await db.get_auto_message("ad_submitted") or "تم استلام إعلانك ✅"
     await message.answer(f"{confirm_msg}\n\n🆔 رقم الإعلان: {ad_id}")
     
-    # إكمال مهمة إرسال إعلان
     await db.complete_quest(user_id, 'send_ad')
     
     await state.clear()
@@ -310,18 +322,16 @@ async def cb_join_giveaway(call: CallbackQuery):
         await call.answer()
         return
     
-    # خصم نقاط للمشاركة
     success = await db.spend_points(user_id, 50, "مشاركة في سحب")
     if not success:
-        await call.message.answer("⚠️ رصيدك لا يكفي! تحتاج 50 نقطة للمشاركة.")
-        await call.answer()
+        await call.answer("⚠️ رصيدك لا يكفي! تحتاج 50 نقطة.", show_alert=True)
         return
     
     try:
         await db.join_giveaway(giveaway_id, user_id)
         await call.message.answer("✅ تم تسجيلك في السحب! حظاً موفقاً 🎉")
     except Exception:
-        await call.message.answer("⚠️ أنت مسجل بالفعل.")
+        await call.answer("⚠️ أنت مسجل بالفعل.", show_alert=True)
     
     await call.answer()
 
@@ -331,11 +341,10 @@ async def check_subscription_callback(call: CallbackQuery):
     
     if await check_subscription(user_id, call.bot):
         await call.message.delete()
-        await call.message.answer("✅ تم التحقق!")
         await db.complete_quest(user_id, 'subscribe_channel')
         balance, is_vip, points = await db.get_user(user_id)
         await call.message.answer(
-            f"💰 الرصيد: {balance} ريال\n⭐ النقاط: {points}",
+            f"✅ تم التحقق!\n\n💰 الرصيد: {balance} ريال\n⭐ النقاط: {points}",
             reply_markup=kb.main_user_keyboard()
         )
     else:
@@ -397,23 +406,20 @@ async def show_giveaways(call: CallbackQuery):
 async def invite_friends(call: CallbackQuery):
     user_id = call.from_user.id
     
-    # الحصول على كود الإحالة
     ref_code = await db.get_referral_code(user_id)
     ref_link = f"https://t.me/{call.bot.username}?start={ref_code}"
     
-    # إحصائيات الإحالة
     stats = await db.get_referral_stats(user_id)
     total = stats[0] if stats else 0
     
     text = (
         "👥 **نظام دعوة الأصدقاء**\n\n"
-        f"🔗 **رابط الإحالة الخاص بك:**\n{ref_link}\n\n"
+        f"🔗 **رابط الإحالة:**\n{ref_link}\n\n"
         f"📊 **إحصائياتك:**\n"
         f"• عدد المدعوين: {total}\n"
         f"• نقاط لكل دعوة: 20 نقطة\n"
         f"• نقاط للمدعو: 10 نقاط\n\n"
-        f"📤 **شارك الرابط مع أصدقائك!**\n"
-        f"كلما انضم صديق عبر رابطك، تحصل على 20 نقطة فوراً!"
+        f"📤 شارك الرابط مع أصدقائك!"
     )
     
     markup = InlineKeyboardMarkup(inline_keyboard=[
@@ -465,7 +471,6 @@ async def daily_quests(call: CallbackQuery):
 # ================================================================
 async def complete_quest_handler(call: CallbackQuery):
     user_id = call.from_user.id
-    # ✅ maxsplit=2 حتى لا ينكسر send_ad / invite_friend / subscribe_channel
     quest_type = call.data.split("_", 2)[2]
     
     completed, points = await db.complete_quest(user_id, quest_type)
@@ -475,7 +480,6 @@ async def complete_quest_handler(call: CallbackQuery):
     else:
         await call.answer("⚠️ هذه المهمة مكتملة اليوم بالفعل", show_alert=True)
     
-    # ✅ إعادة عرض القائمة المحدّثة (تختفي الأزرار المكتملة)
     await daily_quests(call)
 
 # ================== أوسمتي ==================
@@ -487,7 +491,6 @@ async def my_badge(call: CallbackQuery):
     total_earned = user_data['total_earned'] if user_data else 0
     badge_info = await db.get_badge_info(badge)
     
-    # الوسام التالي
     next_badge = None
     if badge == 'bronze':
         next_badge = {'emoji': '🥈', 'name': 'فضي', 'min': 500}
@@ -518,13 +521,11 @@ async def my_badge(call: CallbackQuery):
 # ================================================================
 async def commercial_ad_start(call: CallbackQuery):
     """بدء إنشاء إعلان تجاري"""
-    # تحقق من تفعيل الإعلانات التجارية
     enabled = await db.get_setting("commercial_ads_enabled", 1)
     if not enabled:
         await call.answer("⚠️ الإعلانات التجارية معطّلة حالياً", show_alert=True)
         return
     
-    # جلب أسعار الباقات
     bronze_price = await db.get_commercial_setting("bronze_price", 50)
     silver_price = await db.get_commercial_setting("silver_price", 150)
     gold_price = await db.get_commercial_setting("gold_price", 350)
@@ -560,30 +561,30 @@ async def select_commercial_package(call: CallbackQuery, state: FSMContext):
         'diamond': await db.get_commercial_setting("diamond_price", 800)
     }
     
-    await state.update_data(package=package, price=prices[package])
+    await state.update_data(package=package, price=prices[package], last_message_id=None)
     
     text = (
-        f"📦 **الباقة المختارة:** {package.upper()}\n"
+        f"📦 **الباقة:** {package.upper()}\n"
         f"💰 **السعر:** {prices[package]} نجمة\n\n"
         f"📝 **أرسل نص الإعلان:**\n"
-        f"(يمكنك استخدام روابط وصور)\n\n"
         f"⚠️ الحد الأقصى: 500 حرف"
     )
     
-    await call.message.answer(text)
+    # ✅ تعديل في مكانها (callback)
+    await smart_edit(call, text, parse_mode="Markdown")
     await state.set_state(UserStates.waiting_commercial_content)
     await call.answer()
 
 async def process_commercial_content(message: Message, state: FSMContext):
     """استقبال محتوى الإعلان التجاري"""
     if len(message.text) > 500:
-        await message.answer("❌ النص طويل جداً! الحد الأقصى 500 حرف.")
+        await smart_step(message, state, "❌ النص طويل جداً! الحد الأقصى 500 حرف — أعد الإرسال", parse_mode="Markdown")
         return
     
     await state.update_data(content_text=message.text)
     
     text = (
-        "🎯 **اختر نوع الجمهور المستهدف:**\n\n"
+        "🎯 **اختر نوع الجمهور:**\n\n"
         f"💻 **تقني** — قنوات ومجموعات تقنية\n"
         f"🎮 **ترفيهي** — قنوات ترفيهية وألعاب\n"
         f"📚 **تعليمي** — قنوات تعليمية\n"
@@ -591,7 +592,8 @@ async def process_commercial_content(message: Message, state: FSMContext):
         f"أرسل الكلمة المناسبة (تقني/ترفيهي/تعليمي/عام):"
     )
     
-    await message.answer(text)
+    # ✅ حذف القديمة + إرسال جديدة
+    await smart_step(message, state, text, parse_mode="Markdown")
     await state.set_state(UserStates.waiting_commercial_audience)
 
 async def process_commercial_audience(message: Message, state: FSMContext):
@@ -605,7 +607,7 @@ async def process_commercial_audience(message: Message, state: FSMContext):
     
     audience = message.text.strip()
     if audience not in audience_map:
-        await message.answer("❌ اختر من: تقني، ترفيهي، تعليمي، عام")
+        await smart_step(message, state, "❌ اختر من: تقني، ترفيهي، تعليمي، عام", parse_mode="Markdown")
         return
     
     await state.update_data(audience=audience_map[audience])
@@ -624,35 +626,27 @@ async def process_commercial_audience(message: Message, state: FSMContext):
         f"أو أرسل /skip لتخطي الخصم"
     )
     
-    await message.answer(text)
+    # ✅ حذف القديمة + إرسال جديدة
+    await smart_step(message, state, text, parse_mode="Markdown")
     await state.set_state(UserStates.waiting_commercial_coupon)
 
 async def process_commercial_coupon(message: Message, state: FSMContext):
     """معالجة كوبون الخصم"""
+    data = await state.get_data()
+    original_price = data['price']
+    
     if message.text == "/skip":
-        await state.update_data(discount=0, final_price=state.get_data()['price'])
+        await state.update_data(discount=0, final_price=original_price)
     else:
         coupon, error = await db.validate_coupon(message.text.strip())
         if coupon:
             discount = coupon['discount_percent']
-            original_price = state.get_data()['price']
             final_price = original_price - (original_price * discount // 100)
             await state.update_data(discount=discount, final_price=final_price, coupon_code=message.text.strip())
             await db.use_coupon(message.text.strip())
-            
-            text = (
-                f"✅ **تم تطبيق الكوبون!**\n\n"
-                f"💰 السعر الأصلي: {original_price} نجمة\n"
-                f"🎁 الخصم: {discount}%\n"
-                f"💰 السعر النهائي: {final_price} نجمة\n\n"
-                f"اختر طريقة الدفع:"
-            )
-            markup = kb.payment_method_kb()
-            await message.answer(text, reply_markup=markup)
-            await state.set_state(UserStates.waiting_commercial_payment)
-            return
         else:
-            await message.answer(f"❌ {error}\n\nأرسل كوبون صحيح أو /skip")
+            # ✅ عرض الخطأ في مكان الرسالة الحالية
+            await smart_step(message, state, f"❌ {error}\n\nأرسل كوبون صحيح أو /skip", parse_mode="Markdown")
             return
     
     data = await state.get_data()
@@ -662,8 +656,9 @@ async def process_commercial_coupon(message: Message, state: FSMContext):
         f"{'🎁 الخصم: ' + str(data['discount']) + '%' if data.get('discount') else ''}\n\n"
         f"اختر طريقة الدفع:"
     )
-    markup = kb.payment_method_kb()
-    await message.answer(text, reply_markup=markup)
+    
+    # ✅ حذف القديمة + إرسال جديدة مع الأزرار
+    await smart_step(message, state, text, kb.payment_method_kb(), parse_mode="Markdown")
     await state.set_state(UserStates.waiting_commercial_payment)
 
 async def process_commercial_payment(call: CallbackQuery, state: FSMContext):
@@ -671,8 +666,6 @@ async def process_commercial_payment(call: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     
     if call.data == "pay_stars_commercial":
-        # هنا سيتم تنفيذ الدفع عبر Telegram Stars
-        # مؤقتاً: نعتبر الدفع تم بنجاح
         ad_id = await db.add_commercial_ad(
             user_id=call.from_user.id,
             content_type="text",
@@ -691,17 +684,17 @@ async def process_commercial_payment(call: CallbackQuery, state: FSMContext):
         text = (
             f"✅ **تم نشر إعلانك التجاري!**\n\n"
             f"🆔 رقم الإعلان: #{ad_id}\n"
-            f"💰 المبلغ المدفوع: {data['final_price']} نجمة\n"
+            f"💰 المبلغ: {data['final_price']} نجمة\n"
             f"📊 سيُنشر في الدفعة القادمة\n\n"
-            f"📈 يمكنك متابعة الإحصائيات من لوحة التحكم"
+            f"📈 تابع الإحصائيات من لوحة التحكم"
         )
         
-        await call.message.answer(text, reply_markup=kb.main_user_keyboard())
+        # ✅ تعديل في مكانها
+        await smart_edit(call, text, kb.main_user_keyboard(), parse_mode="Markdown")
         await state.clear()
         await call.answer()
         
     elif call.data == "pay_bank_commercial":
-        # تحويل بنكي - يحتاج مراجعة يدوية
         ad_id = await db.add_commercial_ad(
             user_id=call.from_user.id,
             content_type="text",
@@ -723,10 +716,11 @@ async def process_commercial_payment(call: CallbackQuery, state: FSMContext):
             f"البنك: [اسم البنك]\n"
             f"الرقم: [رقم الحساب]\n"
             f"الاسم: [اسم صاحب الحساب]\n\n"
-            f"⚠️ بعد التحويل، أرسل صورة الإيصال وسيتم مراجعة إعلانك"
+            f"⚠️ بعد التحويل، أرسل صورة الإيصال"
         )
         
-        await call.message.answer(text)
+        # ✅ تعديل في مكانها
+        await smart_edit(call, text, parse_mode="Markdown")
         await state.set_state(UserStates.waiting_for_payment_proof)
         await call.answer()
 
@@ -739,10 +733,8 @@ async def process_payment_proof(message: Message, state: FSMContext):
     data = await state.get_data()
     ad_id = data.get('ad_id')
     
-    # حفظ صورة الإثبات
     photo_id = message.photo[-1].file_id
     
-    # إضافة طلب دفع يدوي
     await db.add_payment_order(
         user_id=message.from_user.id,
         amount=data['final_price'],
@@ -805,12 +797,17 @@ async def exchange_ad_start(call: CallbackQuery):
 async def exchange_send(call: CallbackQuery, state: FSMContext):
     """بدء إرسال إعلان للتبادل"""
     await call.answer()
-    await call.message.answer(
-        "📢 **أرسل رابط قناتك/مجموعتك:**\n\n"
-        f"⚠️ الحد الأدنى: {await db.get_setting('min_channel_size', 100)} مشترك\n"
+    
+    min_size = await db.get_setting("min_channel_size", 100)
+    text = (
+        f"📢 **أرسل رابط قناتك/مجموعتك:**\n\n"
+        f"⚠️ الحد الأدنى: {min_size} مشترك\n"
         f"⚠️ البوت يجب أن يكون أدمن فيها\n\n"
         f"مثال: https://t.me/your_channel"
     )
+    
+    # ✅ تعديل في مكانها
+    await smart_edit(call, text, parse_mode="Markdown")
     await state.set_state(UserStates.waiting_exchange_channel)
 
 async def process_exchange_channel(message: Message, state: FSMContext):
@@ -823,7 +820,7 @@ async def process_exchange_channel(message: Message, state: FSMContext):
         username = text.replace("@", "")
     
     if not username:
-        await message.answer("❌ رابط غير صحيح")
+        await smart_step(message, state, "❌ رابط غير صحيح — حاول مرة أخرى", parse_mode="Markdown")
         return
     
     try:
@@ -832,47 +829,55 @@ async def process_exchange_channel(message: Message, state: FSMContext):
         min_size = await db.get_setting("min_channel_size", 100)
         
         if channel_size < min_size:
-            await message.answer(f"❌ الحد الأدنى {min_size} مشترك. قناتك: {channel_size}")
+            await smart_step(
+                message, state,
+                f"❌ الحد الأدنى {min_size} مشترك. قناتك: {channel_size}",
+                kb.main_user_keyboard()
+            )
             await state.clear()
             return
         
         member = await message.bot.get_chat_member(chat.id, message.bot.id)
         if member.status not in ("administrator", "creator"):
-            await message.answer("❌ البوت يجب أن يكون أدمن في القناة")
+            await smart_step(
+                message, state,
+                "❌ البوت يجب أن يكون أدمن في القناة أولاً!",
+                kb.main_user_keyboard()
+            )
             await state.clear()
             return
         
         await state.update_data(channel_id=chat.id, channel_type=chat.type, channel_size=channel_size)
         points = await db.calculate_exchange_points(channel_size)
         
-        await message.answer(
+        text = (
             f"✅ **تم التحقق من القناة:**\n\n"
-            f"📊 عدد المشتركين: {channel_size}\n"
+            f"📊 المشتركين: {channel_size}\n"
             f"⭐ النقاط المستحقة: {points}\n\n"
-            f"📋 **الآن أرسل نص إعلانك:**\n"
-            f"(سيُنشر في قنوات الآخرين)\n\n"
+            f"📋 **أرسل نص إعلانك الآن:**\n"
             f"⚠️ الحد الأقصى: 300 حرف"
         )
+        
+        # ✅ حذف القديمة + إرسال جديدة
+        await smart_step(message, state, text, parse_mode="Markdown")
         await state.set_state(UserStates.waiting_exchange_ad_text)
     except Exception as e:
-        await message.answer(f"❌ خطأ: {str(e)}")
+        await smart_step(message, state, f"❌ خطأ: {str(e)}\n\nحاول مرة أخرى", kb.main_user_keyboard())
 
 async def process_exchange_ad_text(message: Message, state: FSMContext):
     """معالجة نص إعلان التبادل"""
     if len(message.text) > 300:
-        await message.answer("❌ النص طويل جداً! الحد الأقصى 300 حرف.")
+        await smart_step(message, state, "❌ النص طويل! الحد الأقصى 300 حرف — أعد الإرسال", parse_mode="Markdown")
         return
     
     data = await state.get_data()
     
-    # التحقق من أن المستخدم نشر إعلان البوت في قناته
     verification = await db.get_user_verification(message.from_user.id, data['channel_id'])
     
     if not verification:
-        # لم ينشر إعلان البوت بعد
         bot_username = message.bot.username
-        await message.answer(
-            f"⚠️ **يجب نشر إعلان البوت في قناتك أولاً!**\n\n"
+        text = (
+            f"⚠️ **يجب نشر إعلان البوت أولاً!**\n\n"
             f"📋 **انسخ هذا المنشور في قناتك:**\n\n"
             f"─────────────────\n"
             f"🦅 **بوت النسر لتبادل المتابعين!**\n\n"
@@ -881,15 +886,18 @@ async def process_exchange_ad_text(message: Message, state: FSMContext):
             f"📊 إحصائيات مفصلة\n\n"
             f"انضم الآن: @{bot_username}\n"
             f"─────────────────\n\n"
-            f"✅ **بعد النشر، اضغط هنا للتحقق:**",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="✅ تم النشر، تحقق", callback_data=f"verify_exchange_{data['channel_id']}")]
-            ])
+            f"✅ **بعد النشر، اضغط للتحقق:**"
         )
+        
+        markup = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="✅ تم النشر، تحقق", callback_data=f"verify_exchange_{data['channel_id']}")]
+        ])
+        
+        # ✅ حذف القديمة + إرسال جديدة
+        await smart_step(message, state, text, markup, parse_mode="Markdown")
         await state.set_state(UserStates.waiting_exchange_verification)
         return
     
-    # تم التحقق مسبقاً - إضافة الإعلان مباشرة
     ad_id = await db.add_exchange_ad(
         user_id=message.from_user.id,
         channel_id=data['channel_id'],
@@ -905,15 +913,16 @@ async def process_exchange_ad_text(message: Message, state: FSMContext):
     
     batch_hours = await db.get_setting("batch_interval_hours", 6)
     
-    await message.answer(
+    text = (
         f"✅ **تم تسجيل إعلانك!**\n\n"
         f"🆔 رقم الإعلان: #{ad_id}\n"
         f"⭐ حصلت على {points} نقطة\n\n"
         f"⏰ **سيُنشر في الدفعة القادمة**\n"
-        f"(كل {batch_hours} ساعات)\n\n"
-        f"📊 سيتم نشره في قنوات الآخرين المسجلين",
-        reply_markup=kb.main_user_keyboard()
+        f"(كل {batch_hours} ساعات)"
     )
+    
+    # ✅ حذف القديمة + إرسال جديدة
+    await smart_step(message, state, text, kb.main_user_keyboard(), parse_mode="Markdown")
     await state.clear()
 
 async def verify_exchange_post(call: CallbackQuery, state: FSMContext):
@@ -924,28 +933,22 @@ async def verify_exchange_post(call: CallbackQuery, state: FSMContext):
     await call.answer("⏳ جاري التحقق...", show_alert=True)
     
     try:
-        # جلب آخر 10 منشورات من القناة
-        # ملاحظة: Telegram Bot API لا يسمح بقراءة منشورات القنوات مباشرة
-        # لذلك نعتمد على تأكيد المستخدم + التحقق اليدوي من الأدمن
-        
-        # تسجيل محاولة التحقق
         post_id = await db.add_verification_post(user_id, channel_id, "user_confirmed")
-        
-        # في النظام الحقيقي، هنا نتحقق من المنشور
-        # مؤقتاً: نعتبر التحقق ناجحاً (يمكن تحسينه لاحقاً)
         await db.verify_post(post_id)
         
-        # الآن نكمل عملية التبادل
         data = await state.get_data()
         if not data.get('channel_id'):
             await state.update_data(channel_id=channel_id)
         
-        await call.message.answer(
+        text = (
             "✅ **تم التحقق من المنشور!**\n\n"
             f"⭐ **أرسل نص إعلانك الآن:**\n"
             f"(سيُنشر في قنوات الآخرين)\n\n"
             f"⚠️ الحد الأقصى: 300 حرف"
         )
+        
+        # ✅ تعديل في مكانها
+        await smart_edit(call, text, parse_mode="Markdown")
         await state.set_state(UserStates.waiting_exchange_ad_text)
         
     except Exception as e:
