@@ -16,7 +16,12 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 scheduler = AsyncIOScheduler(timezone="Asia/Riyadh")
 
-# ============ 1) States الإدارة (أولوية عالية) ============
+# ============ 1) الأوامر المباشرة (أولوية قصوى) ============
+dp.message.register(handlers.cmd_start, F.text == "/start")
+dp.message.register(handlers.show_balance_command, F.text == "/balance")
+dp.message.register(admin.cmd_admin, F.text == "/admin")
+
+# ============ 2) States الإدارة ============
 dp.message.register(admin.process_giveaway_title, F.text, admin.AdminStates.waiting_for_giveaway_title)
 dp.message.register(admin.process_giveaway_prize, F.text, admin.AdminStates.waiting_for_giveaway_prize)
 dp.message.register(admin.process_vip_price, F.text, admin.AdminStates.waiting_for_vip_price)
@@ -25,14 +30,9 @@ dp.message.register(admin.process_auto_msg, F.text, admin.AdminStates.waiting_fo
 dp.message.register(admin.process_points_setting, F.text, admin.AdminStates.waiting_for_points_rate)
 dp.message.register(admin.process_broadcast, admin.AdminStates.waiting_for_broadcast)
 
-# ============ 2) States المستخدم ============
+# ============ 3) States المستخدم ============
 dp.message.register(handlers.process_link, F.text, UserStates.waiting_for_ad_link)
 dp.message.register(handlers.process_text, F.text, UserStates.waiting_for_ad_text)
-
-# ============ 3) Handlers عامة ============
-dp.message.register(handlers.cmd_start, F.text == "/start")
-dp.message.register(handlers.show_balance_command, F.text == "/balance")
-dp.message.register(admin.cmd_admin, F.text == "/admin")
 
 # ============ 4) Callbacks المستخدم ============
 dp.callback_query.register(handlers.cb_add_ad, F.data == "add_ad")
