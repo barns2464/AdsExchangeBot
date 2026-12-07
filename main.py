@@ -17,8 +17,8 @@ dp = Dispatcher(storage=MemoryStorage())
 scheduler = AsyncIOScheduler(timezone="Asia/Riyadh")
 
 # ================== ربط أوامر المستخدمين ==================
-# نمرر الدوال فقط، والفلاتر موجودة فوقها في ملفاتها الأصلية
-dp.message.register(handlers.cmd_start, F.text == "/start")
+# بدون أي فلاتر هنا، الاعتماد على الفلاتر في handlers.py
+dp.message.register(handlers.cmd_start)
 dp.message.register(handlers.process_link) 
 dp.message.register(handlers.process_text) 
 
@@ -29,7 +29,7 @@ dp.pre_checkout_query.register(handlers.pre_checkout)
 dp.message.register(handlers.successful_payment)
 
 # ================== ربط لوحة التحكم ==================
-dp.message.register(admin.cmd_admin, F.text == "/admin")
+dp.message.register(admin.cmd_admin)
 dp.callback_query.register(admin.pending_groups)
 dp.callback_query.register(admin.approve_grp)
 dp.callback_query.register(admin.create_giveaway_start)
