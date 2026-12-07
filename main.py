@@ -17,10 +17,9 @@ dp = Dispatcher(storage=MemoryStorage())
 scheduler = AsyncIOScheduler(timezone="Asia/Riyadh")
 
 # ================== ربط أوامر المستخدمين ==================
-# بدون أي فلاتر هنا، الاعتماد على الفلاتر في handlers.py
 dp.message.register(handlers.cmd_start)
-dp.message.register(handlers.process_link) 
-dp.message.register(handlers.process_text) 
+dp.message.register(handlers.process_link)
+dp.message.register(handlers.process_text)
 
 # ================== ربط أزرار (Callbacks) ==================
 dp.callback_query.register(handlers.cb_add_ad)
@@ -37,14 +36,24 @@ dp.message.register(admin.process_giveaway_title)
 dp.message.register(admin.process_giveaway_prize)
 
 # ================== ربط الميزات الإضافية ==================
-dp.message.register(welcome_new_member, F.new_chat_members)
+# ✅ تم إصلاح الفلتر — نستخدم lambda بدلاً من F.new_chat_members مباشرة
+dp.message.register(
+    welcome_new_member,
+    lambda msg: bool(msg.new_chat_members)
+)
 
 async def main():
     await db.init_db()
-    
-    scheduler.add_job(send_daily_azkar, 'cron', hour=6, minute=0, args=[bot, -1001234567890]) 
+
+    scheduler.add_job(
+        send_daily_azkar,
+        'cron',
+        hour=6,
+        minute=0,
+        args=[bot, -1001234567890]
+    )
     scheduler.start()
-    
+
     print("✅ بوت النسر يعمل بكامل قوته الآن...")
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
