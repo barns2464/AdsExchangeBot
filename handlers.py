@@ -10,7 +10,9 @@ from aiogram.filters import Command
 
 import database as db
 import keyboards as kb
-from config import BOT_TOKEN, ADMIN_ID, PAYMENT_TOKEN
+
+# ✅ تم إزالة PAYMENT_TOKEN من الاستيراد لأنه غير مستخدم
+from config import BOT_TOKEN, ADMIN_ID
 
 # ================== حالات المستخدم ==================
 class UserStates(StatesGroup):
@@ -248,10 +250,8 @@ async def show_balance(call: CallbackQuery):
 # ================== قائمة الفعاليات ==================
 async def show_giveaways(call: CallbackQuery):
     """عرض الفعاليات النشطة"""
-    # جلب الفعاليات النشطة من قاعدة البيانات
-    async with __import__('aiosqlite').connect(db.DB_NAME) as db_conn:
-        async with db_conn.execute("SELECT id, title, prize FROM giveaways WHERE is_active = 1") as cursor:
-            giveaways = await cursor.fetchall()
+    # ✅ استخدام دالة database بدلاً من الاستعلام المباشر
+    giveaways = await db.get_active_giveaways()
     
     if not giveaways:
         await call.message.answer("🎁 لا توجد فعاليات نشطة حالياً.")
