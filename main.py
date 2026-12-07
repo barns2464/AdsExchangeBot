@@ -18,7 +18,7 @@ scheduler = AsyncIOScheduler(timezone="Asia/Riyadh")
 
 # ================== ربط أوامر المستخدمين ==================
 dp.message.register(handlers.cmd_start, F.text == "/start")
-dp.message.register(handlers.process_link, F.text.startswith("https://t.me/"))
+dp.message.register(handlers.process_link, F.text) # <--- تم التعديل هنا
 dp.message.register(handlers.process_text, F.text) 
 
 # ================== ربط أزرار (Callbacks) ==================
@@ -41,8 +41,7 @@ dp.message.register(welcome_new_member, F.new_chat_members)
 async def main():
     await db.init_db()
     
-    # جدولة المهام (مثال: إرسال الأذكار كل يوم)
-    scheduler.add_job(send_daily_azkar, 'cron', hour=6, minute=0, args=[bot, -1001234567890]) # استبدل بالآيدي الحقيقي
+    scheduler.add_job(send_daily_azkar, 'cron', hour=6, minute=0, args=[bot, -1001234567890]) 
     scheduler.start()
     
     print("✅ بوت النسر يعمل بكامل قوته الآن...")
