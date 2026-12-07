@@ -23,6 +23,9 @@ dp.message.register(handlers.cmd_start, F.text == "/start")
 dp.message.register(handlers.show_balance_command, F.text == "/balance")
 dp.message.register(admin.cmd_admin, F.text == "/admin")
 
+# 🆕 اختبار الأزرار (مهم جداً!)
+dp.message.register(admin.test_buttons, F.text == "/test")
+
 # ================================================================
 # ============ 2) States الإدارة (أولوية عالية) ============
 # ================================================================
@@ -244,15 +247,12 @@ async def check_scheduled_broadcasts():
         ad_id = broadcast[1]
         target_type = broadcast[3]
         
-        # جلب نص الإعلان
         ad = await db.get_ad_by_id(ad_id)
         if not ad:
             await db.update_broadcast_status(broadcast_id, "failed")
             continue
         
         ad_text = ad['text']
-        
-        # جلب الشاتات المستهدفة
         chats = await db.get_approved_chats(target_type if target_type != 'all' else None)
         
         if not chats:
@@ -271,13 +271,11 @@ async def check_scheduled_broadcasts():
                 await db.add_broadcast_log(ad_id, chat_id, chat_type, title, "failed")
                 failed += 1
         
-        # تحديث حالة البث
         await db.update_broadcast_status(broadcast_id, "completed", sent, failed)
-        await db.update_ad_status(ad_id, 1)  # منشور
+        await db.update_ad_status(ad_id, 1)
         
         print(f"✅ تم بث الإعلان #{ad_id}: نجح={sent}, فشل={failed}")
 
-# إضافة المهمة الدورية (كل 5 دقائق)
 scheduler.add_job(check_scheduled_broadcasts, 'interval', minutes=5)
 
 # ================================================================
@@ -289,16 +287,13 @@ async def check_exchange_batches():
     
     for batch in pending_batches:
         batch_id = batch[0]
-        scheduled_time = batch[1]
         
-        # جلب كل الإعلانات الموثقة
         exchange_ads = await db.get_verified_exchange_ads()
         
         if not exchange_ads:
             await db.update_batch_status(batch_id, "completed")
             continue
         
-        # جلب كل القنوات/المجموعات المقبولة
         chats = await db.get_approved_chats()
         
         if not chats:
@@ -308,10 +303,9 @@ async def check_exchange_batches():
         sent = 0
         failed = 0
         
-        # نشر كل إعلان في كل قناة
         for ad in exchange_ads:
-            ad_text = ad[5]  # ad_text
-            ad_link = ad[6]  # ad_link
+            ad_text = ad[5]
+            ad_link = ad[6]
             
             for chat_id, title, chat_type in chats:
                 try:
@@ -321,16 +315,13 @@ async def check_exchange_batches():
                 except Exception:
                     failed += 1
         
-        # تحديث حالة الدفعة
         await db.update_batch_status(batch_id, "completed", sent, failed)
         
-        # تحديث حالة كل إعلان
         for ad in exchange_ads:
             await db.update_exchange_ad_status(ad[0], "published")
         
         print(f"✅ تم بث دفعة تبادل #{batch_id}: نجح={sent}, فشل={failed}")
 
-# إضافة مهمة تبادل المتابعين (كل 6 ساعات)
 scheduler.add_job(check_exchange_batches, 'interval', hours=6)
 
 # ================================================================
@@ -339,7 +330,6 @@ scheduler.add_job(check_exchange_batches, 'interval', hours=6)
 async def main():
     await db.init_db()
     
-    # مهمة الأذكار اليومية
     scheduler.add_job(
         send_daily_azkar,
         'cron',
@@ -348,7 +338,6 @@ async def main():
         args=[bot, -1001234567890]
     )
     
-    # 🆕 مهمة إعادة تعيين النقاط اليومية (كل يوم الساعة 00:00)
     scheduler.add_job(
         db.reset_daily_points,
         'cron',
