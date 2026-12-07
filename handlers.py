@@ -137,34 +137,25 @@ async def process_link(message: Message, state: FSMContext):
 
 # ================== معالجة نص الإعلان ==================
 async def process_text(message: Message, state: FSMContext):
-    """معالجة النص العادي أو نص الإعلان"""
+    """معالجة نص الإعلان"""
     user_id = message.from_user.id
-    current_state = await state.get_state()
     
-    # إذا في حالة انتظار نص الإعلان
-    if current_state == UserStates.waiting_for_ad_text:
-        data = await state.get_data()
-        group_link = data.get("group_link")
-        ad_text = message.text
-        
-        # إضافة الإعلان لقاعدة البيانات
-        ad_id = await db.add_ad(user_id, group_link, ad_text)
-        
-        # رسالة تأكيد
-        confirm_msg = await db.get_auto_message("ad_submitted") or "تم استلام إعلانك وسيتم مراجعته قريباً ✅"
-        await message.answer(f"{confirm_msg}\n\n🆔 رقم الإعلان: {ad_id}")
-        
-        # إضافة نقاط للمستخدم
-        points_rate = await db.get_setting("points_rate", 10)
-        await db.add_points(user_id, points_rate)
-        
-        await state.clear()
-        return
+    data = await state.get_data()
+    group_link = data.get("group_link")
+    ad_text = message.text
     
-    # نص عادي - رد افتراضي
-    await message.answer(
-        "🤖 لا أفهم هذا الأمر. استخدم /start لعرض القائمة الرئيسية."
-    )
+    # إضافة الإعلان لقاعدة البيانات
+    ad_id = await db.add_ad(user_id, group_link, ad_text)
+    
+    # رسالة تأكيد
+    confirm_msg = await db.get_auto_message("ad_submitted") or "تم استلام إعلانك وسيتم مراجعته قريباً ✅"
+    await message.answer(f"{confirm_msg}\n\n🆔 رقم الإعلان: {ad_id}")
+    
+    # إضافة نقاط للمستخدم
+    points_rate = await db.get_setting("points_rate", 10)
+    await db.add_points(user_id, points_rate)
+    
+    await state.clear()
 
 # ================== إضافة إعلان (Callback) ==================
 async def cb_add_ad(call: CallbackQuery, state: FSMContext):
@@ -190,7 +181,18 @@ async def cb_add_ad(call: CallbackQuery, state: FSMContext):
 async def cb_join_giveaway(call: CallbackQuery):
     """المشاركة في فعالية/سحب"""
     user_id = call.from_user.id
-    giveaway_id = int(call.data.split("_")[2])
+    
+    # استخراج giveaway_id من callback_data
+    parts = call.data.split("_")
+    if len(parts) < 3:
+        await call.answer("❌ بيانات غير صحيحة", show_alert=True)
+        return
+    
+    try:
+        giveaway_id = int(parts[2])
+    except ValueError:
+        await call.answer("❌ معرف غير صحيح", show_alert=True)
+        return
     
     # التحقق من الاشتراك
     if not await check_subscription(user_id, call.bot):
@@ -199,11 +201,10 @@ async def cb_join_giveaway(call: CallbackQuery):
         return
     
     # محاولة الانضمام
-    success = await db.join_giveaway(giveaway_id, user_id)
-    
-    if success:
+    try:
+        await db.join_giveaway(giveaway_id, user_id)
         await call.message.answer("✅ تم تسجيلك في السحب بنجاح! حظاً موفقاً 🎉")
-    else:
+    except Exception:
         await call.message.answer("⚠️ أنت مسجل بالفعل في هذا السحب.")
     
     await call.answer()
@@ -306,6 +307,3 @@ async def show_balance_command(message: Message):
     )
     
     await message.answer(text)
-
-# ================== تسجيل كل الـ handlers للاستخدام في main.py ==================
-# هذه الدوال تُسجَّل في main.py عبر dp.message.register() و dp.callback_query.register()
