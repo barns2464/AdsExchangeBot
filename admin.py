@@ -1,5 +1,4 @@
 from aiogram import Bot, types, F
-from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message, InlineKeyboardMarkup, InlineKeyboardButton
@@ -13,7 +12,7 @@ class AdminStates(StatesGroup):
     waiting_for_giveaway_title = State()
     waiting_for_giveaway_prize = State()
 
-@Command("admin")
+# تم حذف @Command("admin") لحل مشكلة الإصدار الجديد
 async def cmd_admin(message: Message):
     if message.from_user.id != ADMIN_ID: return
     await message.answer("👑 لوحة تحكم المطور (النسر):", reply_markup=kb.admin_panel_keyboard())
@@ -57,5 +56,3 @@ async def process_giveaway_prize(message: Message, state: FSMContext):
     await db.create_giveaway(data['title'], message.text)
     await message.answer("✅ تم إنشاء الفعالية بنجاح! يمكن للمستخدمين الآن المشاركة.")
     await state.clear()
-
-# --- البث والإحصائيات (كما في السابق) ---
