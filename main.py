@@ -1,7 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
-from aiogram import Bot, Dispatcher, types, F
+from aiogram import Bot, Dispatcher, F
 from aiogram.fsm.storage.memory import MemoryStorage
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -16,56 +15,69 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 scheduler = AsyncIOScheduler(timezone="Asia/Riyadh")
 
-# ================== ربط أوامر المستخدمين ==================
+# ============ 1) دوال الـ States أولاً (ترتيب حرج) ============
+dp.message.register(admin.process_giveaway_title, F.text, admin.AdminStates.waiting_for_giveaway_title)
+dp.message.register(admin.process_giveaway_prize, F.text, admin.AdminStates.waiting_for_giveaway_prize)
+dp.message.register(admin.process_vip_price, F.text, admin.AdminStates.waiting_for_vip_price)
+dp.message.register(admin.process_channel_link, F.text, admin.AdminStates.waiting_for_channel_link)
+dp.message.register(admin.process_auto_msg, F.text, admin.AdminStates.waiting_for_auto_msg)
+dp.message.register(admin.process_points_setting, F.text, admin.AdminStates.waiting_for_points_rate)
+dp.message.register(admin.process_broadcast, admin.AdminStates.waiting_for_broadcast)
+
+# ============ 2) handlers العامة للمستخدمين ============
 dp.message.register(handlers.cmd_start)
 dp.message.register(handlers.process_link)
 dp.message.register(handlers.process_text)
 
-# ================== ربط أزرار (Callbacks) ==================
+# ============ 3) Callbacks للمستخدمين ============
 dp.callback_query.register(handlers.cb_add_ad)
 dp.callback_query.register(handlers.cb_join_giveaway)
 dp.pre_checkout_query.register(handlers.pre_checkout)
 dp.message.register(handlers.successful_payment)
 
-# ================== ربط لوحة التحكم ==================
-dp.message.register(admin.cmd_admin)
+# ============ 4) لوحة التحكم — الدخول ============
+dp.message.register(admin.cmd_admin, F.text == "/admin")
 
-# ✅ Callbacks مع الفلاتر الصحيحة
+# التنقل بين اللوحات
+dp.callback_query.register(admin.show_main_panel, F.data == "main_panel")
+dp.callback_query.register(admin.show_panel_1, F.data == "panel_1")
+dp.callback_query.register(admin.show_panel_2, F.data == "panel_2")
+dp.callback_query.register(admin.show_panel_3, F.data == "panel_3")
+
+# اللوحة الأولى
 dp.callback_query.register(admin.pending_groups, F.data == "admin_pending_groups")
 dp.callback_query.register(admin.approve_grp, F.data.startswith("app_grp_"))
+dp.callback_query.register(admin.reject_grp, F.data.startswith("rej_grp_"))
+dp.callback_query.register(admin.pending_ads, F.data == "admin_pending_ads")
+dp.callback_query.register(admin.approve_ad, F.data.startswith("app_ad_"))
+dp.callback_query.register(admin.reject_ad, F.data.startswith("rej_ad_"))
+dp.callback_query.register(admin.show_stats, F.data == "admin_stats")
+
+# اللوحة الثانية
+dp.callback_query.register(admin.vip_packages, F.data == "admin_vip_packages")
+dp.callback_query.register(admin.set_vip_price, F.data.startswith("edit_vip_"))
+dp.callback_query.register(admin.required_channels, F.data == "admin_required_channels")
+dp.callback_query.register(admin.add_channel_start, F.data == "add_channel")
+dp.callback_query.register(admin.delete_channel, F.data.startswith("del_ch_"))
 dp.callback_query.register(admin.create_giveaway_start, F.data == "admin_create_giveaway")
+dp.callback_query.register(admin.broadcast_start, F.data == "admin_broadcast")
 
-# ✅ رسائل مع الفلاتر الصحيحة (حالات FSM)
-dp.message.register(
-    admin.process_giveaway_title,
-    F.text,
-    admin.AdminStates.waiting_for_giveaway_title
-)
-dp.message.register(
-    admin.process_giveaway_prize,
-    F.text,
-    admin.AdminStates.waiting_for_giveaway_prize
-)
+# اللوحة الثالثة
+dp.callback_query.register(admin.spam_settings, F.data == "admin_spam_settings")
+dp.callback_query.register(admin.spam_toggle, F.data == "spam_toggle")
+dp.callback_query.register(admin.auto_messages, F.data == "admin_auto_messages")
+dp.callback_query.register(admin.edit_auto_msg, F.data.startswith("edit_msg_"))
+dp.callback_query.register(admin.points_settings, F.data == "admin_points_settings")
+dp.callback_query.register(admin.edit_points_rate, F.data == "edit_points_rate")
+dp.callback_query.register(admin.edit_commission, F.data == "edit_commission")
 
-# ================== ربط الميزات الإضافية ==================
-# ✅ تم إصلاح الفلتر — نستخدم lambda بدلاً من F.new_chat_members
-dp.message.register(
-    welcome_new_member,
-    lambda msg: bool(msg.new_chat_members)
-)
+# ============ 5) ميزات إضافية ============
+dp.message.register(welcome_new_member, lambda msg: bool(msg.new_chat_members))
 
 async def main():
     await db.init_db()
-
-    scheduler.add_job(
-        send_daily_azkar,
-        'cron',
-        hour=6,
-        minute=0,
-        args=[bot, -1001234567890]
-    )
+    scheduler.add_job(send_daily_azkar, 'cron', hour=6, minute=0, args=[bot, -1001234567890])
     scheduler.start()
-
     print("✅ بوت النسر يعمل بكامل قوته الآن...")
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
