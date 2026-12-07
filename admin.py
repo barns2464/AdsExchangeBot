@@ -18,6 +18,13 @@ class AdminStates(StatesGroup):
     waiting_for_auto_msg = State()
     waiting_for_points_rate = State()
     waiting_for_payment_amount = State()
+    # 🆕 حالات جديدة
+    waiting_for_dev_name = State()
+    waiting_for_dev_username = State()
+    waiting_for_dev_bio = State()
+    waiting_for_dev_service = State()
+    waiting_for_coupon_code = State()
+    waiting_for_coupon_discount = State()
 
 # ================================================================
 # 🆕 دالة ذكية: تعديل في المكان، وإذا فشل ترسل جديدة
@@ -72,7 +79,7 @@ async def show_panel_3(call: CallbackQuery):
     await call.answer()
     await smart_edit(
         call,
-        "🔹 **اللوحة الثالثة — التحكم بالميزات**\n\n🛡️ حماية | رسائل | نقاط",
+        "🔹 **اللوحة الثالثة — التحكم بالميزات**\n\n🛡️ حماية | رسائل | نقاط | مطور",
         kb.panel_3_kb(),
         parse_mode="Markdown"
     )
@@ -103,7 +110,6 @@ async def pending_groups(call: CallbackQuery):
     channels = [g for g in groups if len(g) >= 3 and g[2] == "channel"]
     grps = [g for g in groups if len(g) < 3 or (len(g) >= 3 and g[2] != "channel")]
     
-    # تعديل الرسالة الأولى لتصبح عنواناً
     title_parts = []
     if channels:
         title_parts.append(f"📢 القنوات المعلقة: {len(channels)}")
@@ -117,7 +123,6 @@ async def pending_groups(call: CallbackQuery):
         parse_mode="Markdown"
     )
     
-    # إرسال بقية الطلبات كرسائل جديدة
     if channels:
         for row in channels:
             chat_id = row[0]
@@ -175,7 +180,6 @@ async def pending_ads(call: CallbackQuery):
         )
         return
     
-    # تعديل الرسالة الأولى لتصبح عنواناً
     await smart_edit(
         call,
         f"📝 **طلبات الإعلانات ({len(ads)})**\n\n⬇️ التفاصيل أدناه:",
@@ -413,6 +417,7 @@ async def process_vip_price(message: Message, state: FSMContext):
     except ValueError:
         await message.answer("❌ أدخل رقماً صحيحاً.")
         return
+    await db.set_vip_price(data['vip_pkg'], price)
     await message.answer(f"✅ تم تحديث سعر {data['vip_pkg']} إلى {price} ريال.",
                          reply_markup=kb.back_to_panel_kb(2))
     await state.clear()
@@ -490,6 +495,256 @@ async def process_broadcast(message: Message, state: FSMContext):
         except Exception:
             fail += 1
     await status.edit_text(f"✅ اكتمل البث!\n📤 وصلت: {ok}\n⚠️ فشلت: {fail}")
+
+# ================================================================
+# 🆕🆕🆕 إدارة الإعلانات التجارية (Commercial Ads Management)
+# ================================================================
+async def admin_commercial_ads(call: CallbackQuery):
+    """عرض الإعلانات التجارية المعلقة"""
+    await call.answer()
+    ads = await db.get_pending_commercial_ads()
+    if not ads:
+        await smart_edit(
+            call,
+            "ℹ️ لا توجد إعلانات تجارية معلقة.",
+            kb.back_to_panel_kb(2)
+        )
+        return
+    
+    text = f"📢 **إعلانات تجارية معلقة ({len(ads)})**\n\n"
+    buttons = []
+    for ad in ads:
+        ad_id = ad[0]
+        user_id = ad[1]
+        content_text = ad[4] or ""
+        price_stars = ad[9] or 0
+        price_money = ad[10] or 0
+        price = f"{price_stars} نجمة" if price_stars else f"{price_money} ريال"
+        
+        text += f"🆔 #{ad_id} | 👤 {user_id} | 💰 {price}\n"
+        text += f"📝 {content_text[:50]}...\n\n"
+        
+        buttons.append([
+            InlineKeyboardButton(text=f"✅ قبول #{ad_id}", callback_data=f"approve_commercial_{ad_id}"),
+            InlineKeyboardButton(text=f"❌ رفض #{ad_id}", callback_data=f"reject_commercial_{ad_id}")
+        ])
+    
+    buttons.append([InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_2")])
+    
+    await smart_edit(call, text, InlineKeyboardMarkup(inline_keyboard=buttons), parse_mode="Markdown")
+
+async def approve_commercial_ad(call: CallbackQuery):
+    """قبول إعلان تجاري"""
+    await call.answer()
+    ad_id = int(call.data.split("_")[2])
+    await db.update_commercial_ad_status(ad_id, "active")
+    await call.message.answer(f"✅ تم قبول الإعلان التجاري #{ad_id} وبدأ البث")
+
+async def reject_commercial_ad(call: CallbackQuery):
+    """رفض إعلان تجاري"""
+    await call.answer()
+    ad_id = int(call.data.split("_")[2])
+    await db.update_commercial_ad_status(ad_id, "rejected")
+    await call.message.answer(f"❌ تم رفض الإعلان التجاري #{ad_id}")
+
+# ================================================================
+# 🆕🆕🆕 إدارة تبادل المتابعين (Exchange Ads Management)
+# ================================================================
+async def admin_exchange_ads(call: CallbackQuery):
+    """عرض إعلانات التبادل المعلقة"""
+    await call.answer()
+    ads = await db.get_pending_exchange_ads()
+    if not ads:
+        await smart_edit(
+            call,
+            "ℹ️ لا توجد إعلانات تبادل معلقة.",
+            kb.back_to_panel_kb(2)
+        )
+        return
+    
+    text = f"🔄 **إعلانات تبادل معلقة ({len(ads)})**\n\n"
+    for ad in ads:
+        ad_id = ad[0]
+        user_id = ad[1]
+        channel_id = ad[2]
+        channel_size = ad[4]
+        points = await db.calculate_exchange_points(channel_size)
+        text += f"🆔 #{ad_id} | 👤 {user_id} | 📊 {channel_size} مشترك | ⭐ {points} نقطة\n"
+    
+    buttons = [
+        [InlineKeyboardButton(text="✅ تحقق تلقائي من الكل", callback_data="verify_all_exchange")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_2")]
+    ]
+    await smart_edit(call, text, InlineKeyboardMarkup(inline_keyboard=buttons), parse_mode="Markdown")
+
+async def verify_all_exchange(call: CallbackQuery):
+    """التحقق التلقائي من كل إعلانات التبادل"""
+    await call.answer("⏳ جاري التحقق...", show_alert=True)
+    ads = await db.get_pending_exchange_ads()
+    verified = 0
+    failed = 0
+    
+    for ad in ads:
+        ad_id = ad[0]
+        user_id = ad[1]
+        channel_id = ad[2]
+        channel_size = ad[4]
+        
+        try:
+            member = await call.bot.get_chat_member(channel_id, call.bot.id)
+            if member.status in ("administrator", "creator"):
+                await db.update_exchange_ad_status(ad_id, "verified")
+                points = await db.calculate_exchange_points(channel_size)
+                await db.earn_points(user_id, points, f"تبادل متابعين - {channel_size} مشترك")
+                verified += 1
+            else:
+                failed += 1
+        except:
+            failed += 1
+    
+    await call.message.answer(
+        f"✅ **اكتمل التحقق!**\n\n"
+        f"✅ تم التحقق: {verified}\n"
+        f"❌ فشل: {failed}",
+        reply_markup=kb.back_to_panel_kb(2)
+    )
+
+# ================================================================
+# 🆕🆕🆕 إدارة معلومات المطور (Developer Info Management)
+# ================================================================
+async def admin_developer_info(call: CallbackQuery):
+    """عرض وإدارة معلومات المطور"""
+    await call.answer()
+    
+    name = await db.get_developer_info("developer_name") or "غير محدد"
+    username = await db.get_developer_info("developer_username") or "غير محدد"
+    bio = await db.get_developer_info("developer_bio") or "غير محدد"
+    service = await db.get_developer_info("bot_design_service") or "غير محدد"
+    
+    text = (
+        f"👨‍💻 **معلومات المطور الحالية**\n\n"
+        f"👤 **الاسم:** {name}\n"
+        f"🔗 **اليوزر:** {username}\n"
+        f"📝 **النبذة:** {bio}\n"
+        f"🎨 **خدمة التصميم:** {service}\n\n"
+        f"✏️ اختر ما تريد تعديله:"
+    )
+    
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✏️ تعديل الاسم", callback_data="edit_dev_name")],
+        [InlineKeyboardButton(text="✏️ تعديل اليوزر", callback_data="edit_dev_username")],
+        [InlineKeyboardButton(text="✏️ تعديل النبذة", callback_data="edit_dev_bio")],
+        [InlineKeyboardButton(text="✏️ تعديل خدمة التصميم", callback_data="edit_dev_service")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_3")]
+    ])
+    
+    await smart_edit(call, text, markup, parse_mode="Markdown")
+
+async def edit_dev_name(call: CallbackQuery, state: FSMContext):
+    await call.answer()
+    await call.message.answer("👤 أرسل الاسم الجديد:")
+    await state.set_state(AdminStates.waiting_for_dev_name)
+
+async def edit_dev_username(call: CallbackQuery, state: FSMContext):
+    await call.answer()
+    await call.message.answer("🔗 أرسل اليوزر الجديد (مثل: @username):")
+    await state.set_state(AdminStates.waiting_for_dev_username)
+
+async def edit_dev_bio(call: CallbackQuery, state: FSMContext):
+    await call.answer()
+    await call.message.answer("📝 أرسل النبذة الجديدة:")
+    await state.set_state(AdminStates.waiting_for_dev_bio)
+
+async def edit_dev_service(call: CallbackQuery, state: FSMContext):
+    await call.answer()
+    await call.message.answer("🎨 أرسل وصف خدمة التصميم الجديد:")
+    await state.set_state(AdminStates.waiting_for_dev_service)
+
+async def process_dev_name(message: Message, state: FSMContext):
+    await db.set_developer_info("developer_name", message.text)
+    await message.answer("✅ تم تحديث الاسم.", reply_markup=kb.back_to_panel_kb(3))
+    await state.clear()
+
+async def process_dev_username(message: Message, state: FSMContext):
+    await db.set_developer_info("developer_username", message.text)
+    await message.answer("✅ تم تحديث اليوزر.", reply_markup=kb.back_to_panel_kb(3))
+    await state.clear()
+
+async def process_dev_bio(message: Message, state: FSMContext):
+    await db.set_developer_info("developer_bio", message.text)
+    await message.answer("✅ تم تحديث النبذة.", reply_markup=kb.back_to_panel_kb(3))
+    await state.clear()
+
+async def process_dev_service(message: Message, state: FSMContext):
+    await db.set_developer_info("bot_design_service", message.text)
+    await message.answer("✅ تم تحديث خدمة التصميم.", reply_markup=kb.back_to_panel_kb(3))
+    await state.clear()
+
+# ================================================================
+# 🆕🆕🆕 إدارة كوبونات الخصم (Coupon Management)
+# ================================================================
+async def admin_coupons(call: CallbackQuery):
+    """عرض وإدارة الكوبونات"""
+    await call.answer()
+    
+    # جلب الكوبونات النشطة
+    c = await db.get_conn()
+    cur = await c.execute("SELECT * FROM coupons WHERE is_active = 1")
+    coupons = await cur.fetchall()
+    
+    if not coupons:
+        text = "🎟️ **لا توجد كوبونات نشطة**\n\n"
+    else:
+        text = f"🎟️ **الكوبونات النشطة ({len(coupons)})**\n\n"
+        for coupon in coupons:
+            code = coupon[0]
+            discount = coupon[1]
+            max_uses = coupon[2]
+            used = coupon[3]
+            text += f"🏷️ **{code}**\n"
+            text += f"   💰 خصم: {discount}%\n"
+            text += f"   📊 الاستخدام: {used}/{max_uses if max_uses > 0 else '∞'}\n\n"
+    
+    buttons = [
+        [InlineKeyboardButton(text="➕ إضافة كوبون", callback_data="add_coupon")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_4")]
+    ]
+    
+    await smart_edit(call, text, InlineKeyboardMarkup(inline_keyboard=buttons), parse_mode="Markdown")
+
+async def add_coupon_start(call: CallbackQuery, state: FSMContext):
+    await call.answer()
+    await call.message.answer("🏷️ أرسل كود الكوبون (مثل: SUMMER20):")
+    await state.set_state(AdminStates.waiting_for_coupon_code)
+
+async def process_coupon_code(message: Message, state: FSMContext):
+    code = message.text.strip().upper()
+    await state.update_data(coupon_code=code)
+    await message.answer("💰 أرسل نسبة الخصم (مثل: 20 لـ 20%):")
+    await state.set_state(AdminStates.waiting_for_coupon_discount)
+
+async def process_coupon_discount(message: Message, state: FSMContext):
+    try:
+        discount = int(message.text)
+        if discount < 1 or discount > 100:
+            await message.answer("❌ النسبة يجب أن تكون بين 1 و 100")
+            return
+    except ValueError:
+        await message.answer("❌ أدخل رقماً صحيحاً")
+        return
+    
+    data = await state.get_data()
+    code = data['coupon_code']
+    
+    await db.add_coupon(code, discount, max_uses=100)
+    await message.answer(
+        f"✅ **تم إنشاء الكوبون!**\n\n"
+        f"🏷️ الكود: {code}\n"
+        f"💰 الخصم: {discount}%\n"
+        f"📊 الحد الأقصى: 100 استخدام",
+        reply_markup=kb.back_to_panel_kb(4)
+    )
+    await state.clear()
 
 # ================================================================
 # 🔹 اللوحة الثالثة — التحكم بالميزات
@@ -722,7 +977,6 @@ async def pending_payment_orders(call: CallbackQuery):
         )
         return
     
-    # تعديل الرسالة الأولى لتصبح عنواناً
     await smart_edit(
         call,
         f"💰 **طلبات الدفع المعلقة ({len(orders)})**\n\n⬇️ التفاصيل أدناه:",
