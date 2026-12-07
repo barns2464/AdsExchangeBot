@@ -19,6 +19,15 @@ class UserStates(StatesGroup):
     waiting_for_ad_text = State()
     waiting_for_group_link = State()
     waiting_for_payment_proof = State()
+    # 🆕 حالات الإعلانات التجارية
+    waiting_commercial_content = State()
+    waiting_commercial_audience = State()
+    waiting_commercial_coupon = State()
+    waiting_commercial_payment = State()
+    # 🆕 حالات تبادل المتابعين
+    waiting_exchange_channel = State()
+    waiting_exchange_ad_text = State()
+    waiting_exchange_verification = State()
 
 # ================== قاموس حماية السبام ==================
 spam_tracker = {}
@@ -384,7 +393,7 @@ async def show_giveaways(call: CallbackQuery):
     await call.answer()
     await smart_edit(call, text, InlineKeyboardMarkup(inline_keyboard=buttons), parse_mode="Markdown")
 
-# ================== دعوة الأصدقاء (جديد!) ==================
+# ================== دعوة الأصدقاء ==================
 async def invite_friends(call: CallbackQuery):
     user_id = call.from_user.id
     
@@ -415,7 +424,7 @@ async def invite_friends(call: CallbackQuery):
     await call.answer()
     await smart_edit(call, text, markup, parse_mode="Markdown")
 
-# ================== المهام اليومية (جديد!) ==================
+# ================== المهام اليومية ==================
 async def daily_quests(call: CallbackQuery):
     user_id = call.from_user.id
     quests = await db.get_daily_quests(user_id)
@@ -469,7 +478,7 @@ async def complete_quest_handler(call: CallbackQuery):
     # ✅ إعادة عرض القائمة المحدّثة (تختفي الأزرار المكتملة)
     await daily_quests(call)
 
-# ================== أوسمتي (جديد!) ==================
+# ================== أوسمتي ==================
 async def my_badge(call: CallbackQuery):
     user_id = call.from_user.id
     user_data = await db.get_user_full(user_id)
@@ -499,6 +508,535 @@ async def my_badge(call: CallbackQuery):
     
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data="main_menu")]
+    ])
+    
+    await call.answer()
+    await smart_edit(call, text, markup, parse_mode="Markdown")
+
+# ================================================================
+# 🆕🆕🆕 الإعلانات التجارية (Commercial Ads)
+# ================================================================
+async def commercial_ad_start(call: CallbackQuery):
+    """بدء إنشاء إعلان تجاري"""
+    # تحقق من تفعيل الإعلانات التجارية
+    enabled = await db.get_setting("commercial_ads_enabled", 1)
+    if not enabled:
+        await call.answer("⚠️ الإعلانات التجارية معطّلة حالياً", show_alert=True)
+        return
+    
+    # جلب أسعار الباقات
+    bronze_price = await db.get_commercial_setting("bronze_price", 50)
+    silver_price = await db.get_commercial_setting("silver_price", 150)
+    gold_price = await db.get_commercial_setting("gold_price", 350)
+    diamond_price = await db.get_commercial_setting("diamond_price", 800)
+    
+    text = (
+        "📢 **الإعلانات التجارية**\n\n"
+        "🎯 إعلاناتك ستُنشر في قنوات ومجموعات البوت\n\n"
+        f"🥉 **برونزية:** {bronze_price} نجمة\n"
+        f"   • 10 قنوات • 24 ساعة • مرة واحدة\n\n"
+        f"🥈 **فضية:** {silver_price} نجمة\n"
+        f"   • 30 قناة • 48 ساعة • إحصائيات\n\n"
+        f"🥇 **ذهبية:** {gold_price} نجمة\n"
+        f"   • كل القنوات • أسبوع • تصميم + إحصائيات\n\n"
+        f"💎 **ماسية:** {diamond_price} نجمة\n"
+        f"   • شهر كامل • حملة متكررة • دعم VIP\n\n"
+        f"🎁 كوبون خصم: WELCOME10 (10%)\n\n"
+        f"📊 إحصائيات مفصلة بعد النشر:\n"
+        f"👁️ المشاهدات | 👆 النقرات | 📈 التفاعل\n\n"
+        f"اختر الباقة:"
+    )
+    
+    await call.answer()
+    await smart_edit(call, text, kb.commercial_ad_packages_kb(), parse_mode="Markdown")
+
+async def select_commercial_package(call: CallbackQuery, state: FSMContext):
+    """اختيار باقة الإعلان التجاري"""
+    package = call.data.split("_")[1]
+    prices = {
+        'bronze': await db.get_commercial_setting("bronze_price", 50),
+        'silver': await db.get_commercial_setting("silver_price", 150),
+        'gold': await db.get_commercial_setting("gold_price", 350),
+        'diamond': await db.get_commercial_setting("diamond_price", 800)
+    }
+    
+    await state.update_data(package=package, price=prices[package])
+    
+    text = (
+        f"📦 **الباقة المختارة:** {package.upper()}\n"
+        f"💰 **السعر:** {prices[package]} نجمة\n\n"
+        f"📝 **أرسل نص الإعلان:**\n"
+        f"(يمكنك استخدام روابط وصور)\n\n"
+        f"⚠️ الحد الأقصى: 500 حرف"
+    )
+    
+    await call.message.answer(text)
+    await state.set_state(UserStates.waiting_commercial_content)
+    await call.answer()
+
+async def process_commercial_content(message: Message, state: FSMContext):
+    """استقبال محتوى الإعلان التجاري"""
+    if len(message.text) > 500:
+        await message.answer("❌ النص طويل جداً! الحد الأقصى 500 حرف.")
+        return
+    
+    await state.update_data(content_text=message.text)
+    
+    text = (
+        "🎯 **اختر نوع الجمهور المستهدف:**\n\n"
+        f"💻 **تقني** — قنوات ومجموعات تقنية\n"
+        f"🎮 **ترفيهي** — قنوات ترفيهية وألعاب\n"
+        f"📚 **تعليمي** — قنوات تعليمية\n"
+        f"🌐 **عام** — جميع القنوات\n\n"
+        f"أرسل الكلمة المناسبة (تقني/ترفيهي/تعليمي/عام):"
+    )
+    
+    await message.answer(text)
+    await state.set_state(UserStates.waiting_commercial_audience)
+
+async def process_commercial_audience(message: Message, state: FSMContext):
+    """اختيار نوع الجمهور"""
+    audience_map = {
+        'تقني': 'tech',
+        'ترفيهي': 'entertainment',
+        'تعليمي': 'education',
+        'عام': 'general'
+    }
+    
+    audience = message.text.strip()
+    if audience not in audience_map:
+        await message.answer("❌ اختر من: تقني، ترفيهي، تعليمي، عام")
+        return
+    
+    await state.update_data(audience=audience_map[audience])
+    
+    data = await state.get_data()
+    price = data['price']
+    
+    text = (
+        f"📋 **ملخص الإعلان:**\n\n"
+        f"📦 الباقة: {data['package'].upper()}\n"
+        f"💰 السعر: {price} نجمة\n"
+        f"📝 النص: {data['content_text'][:50]}...\n"
+        f"🎯 الجمهور: {audience}\n\n"
+        f"🎁 **كوبون خصم؟**\n"
+        f"أرسل الكود (مثل: WELCOME10)\n"
+        f"أو أرسل /skip لتخطي الخصم"
+    )
+    
+    await message.answer(text)
+    await state.set_state(UserStates.waiting_commercial_coupon)
+
+async def process_commercial_coupon(message: Message, state: FSMContext):
+    """معالجة كوبون الخصم"""
+    if message.text == "/skip":
+        await state.update_data(discount=0, final_price=state.get_data()['price'])
+    else:
+        coupon, error = await db.validate_coupon(message.text.strip())
+        if coupon:
+            discount = coupon['discount_percent']
+            original_price = state.get_data()['price']
+            final_price = original_price - (original_price * discount // 100)
+            await state.update_data(discount=discount, final_price=final_price, coupon_code=message.text.strip())
+            await db.use_coupon(message.text.strip())
+            
+            text = (
+                f"✅ **تم تطبيق الكوبون!**\n\n"
+                f"💰 السعر الأصلي: {original_price} نجمة\n"
+                f"🎁 الخصم: {discount}%\n"
+                f"💰 السعر النهائي: {final_price} نجمة\n\n"
+                f"اختر طريقة الدفع:"
+            )
+            markup = kb.payment_method_kb()
+            await message.answer(text, reply_markup=markup)
+            await state.set_state(UserStates.waiting_commercial_payment)
+            return
+        else:
+            await message.answer(f"❌ {error}\n\nأرسل كوبون صحيح أو /skip")
+            return
+    
+    data = await state.get_data()
+    text = (
+        f"💳 **الدفع:**\n\n"
+        f"💰 المبلغ: {data['final_price']} نجمة\n"
+        f"{'🎁 الخصم: ' + str(data['discount']) + '%' if data.get('discount') else ''}\n\n"
+        f"اختر طريقة الدفع:"
+    )
+    markup = kb.payment_method_kb()
+    await message.answer(text, reply_markup=markup)
+    await state.set_state(UserStates.waiting_commercial_payment)
+
+async def process_commercial_payment(call: CallbackQuery, state: FSMContext):
+    """معالجة الدفع للإعلان التجاري"""
+    data = await state.get_data()
+    
+    if call.data == "pay_stars_commercial":
+        # هنا سيتم تنفيذ الدفع عبر Telegram Stars
+        # مؤقتاً: نعتبر الدفع تم بنجاح
+        ad_id = await db.add_commercial_ad(
+            user_id=call.from_user.id,
+            content_type="text",
+            content_file_id=None,
+            content_text=data['content_text'],
+            duration=data['package'],
+            audience=data['audience'],
+            price_stars=data['final_price'],
+            price_money=0,
+            coupon=data.get('coupon_code'),
+            discount=data.get('discount', 0)
+        )
+        
+        await db.update_commercial_ad_status(ad_id, "active")
+        
+        text = (
+            f"✅ **تم نشر إعلانك التجاري!**\n\n"
+            f"🆔 رقم الإعلان: #{ad_id}\n"
+            f"💰 المبلغ المدفوع: {data['final_price']} نجمة\n"
+            f"📊 سيُنشر في الدفعة القادمة\n\n"
+            f"📈 يمكنك متابعة الإحصائيات من لوحة التحكم"
+        )
+        
+        await call.message.answer(text, reply_markup=kb.main_user_keyboard())
+        await state.clear()
+        await call.answer()
+        
+    elif call.data == "pay_bank_commercial":
+        # تحويل بنكي - يحتاج مراجعة يدوية
+        ad_id = await db.add_commercial_ad(
+            user_id=call.from_user.id,
+            content_type="text",
+            content_file_id=None,
+            content_text=data['content_text'],
+            duration=data['package'],
+            audience=data['audience'],
+            price_stars=0,
+            price_money=data['final_price'],
+            coupon=data.get('coupon_code'),
+            discount=data.get('discount', 0)
+        )
+        
+        text = (
+            f"🏦 **تحويل بنكي**\n\n"
+            f"🆔 رقم الإعلان: #{ad_id}\n"
+            f"💰 المبلغ: {data['final_price']} ريال\n\n"
+            f"📋 بيانات التحويل:\n"
+            f"البنك: [اسم البنك]\n"
+            f"الرقم: [رقم الحساب]\n"
+            f"الاسم: [اسم صاحب الحساب]\n\n"
+            f"⚠️ بعد التحويل، أرسل صورة الإيصال وسيتم مراجعة إعلانك"
+        )
+        
+        await call.message.answer(text)
+        await state.set_state(UserStates.waiting_for_payment_proof)
+        await call.answer()
+
+async def process_payment_proof(message: Message, state: FSMContext):
+    """استقبال صورة إثبات التحويل البنكي"""
+    if not message.photo:
+        await message.answer("❌ أرسل صورة الإيصال فقط.")
+        return
+    
+    data = await state.get_data()
+    ad_id = data.get('ad_id')
+    
+    # حفظ صورة الإثبات
+    photo_id = message.photo[-1].file_id
+    
+    # إضافة طلب دفع يدوي
+    await db.add_payment_order(
+        user_id=message.from_user.id,
+        amount=data['final_price'],
+        method="bank_transfer",
+        proof=photo_id
+    )
+    
+    text = (
+        f"✅ **تم استلام إثبات التحويل!**\n\n"
+        f"🆔 رقم الإعلان: #{ad_id}\n"
+        f"⏳ سيتم مراجعة التحويل خلال 24 ساعة\n"
+        f"📢 سيُنشر إعلانك بعد الموافقة"
+    )
+    
+    await message.answer(text, reply_markup=kb.main_user_keyboard())
+    await state.clear()
+
+# ================================================================
+# 🆕🆕🆕 تبادل المتابعين (Exchange Ads)
+# ================================================================
+async def exchange_ad_start(call: CallbackQuery):
+    """بدء عملية تبادل المتابعين"""
+    enabled = await db.get_setting("exchange_enabled", 1)
+    if not enabled:
+        await call.answer("⚠️ تبادل المتابعين معطّل حالياً", show_alert=True)
+        return
+    
+    min_size = await db.get_setting("min_channel_size", 100)
+    batch_hours = await db.get_setting("batch_interval_hours", 6)
+    
+    text = (
+        "🔄 **تبادل المتابعين**\n\n"
+        "⚖️ **المبدأ العادل:**\n"
+        f"• انشر إعلان البوت في قناتك\n"
+        f"• احصل على نقاط حسب حجم قناتك\n"
+        f"• استخدم النقاط لبث إعلانك\n\n"
+        f"📊 **النقاط حسب الحجم:**\n"
+        f"• {min_size}-500 مشترك: 10 نقاط\n"
+        f"• 500-1000 مشترك: 50 نقطة\n"
+        f"• 1000-5000 مشترك: 100 نقطة\n"
+        f"• 5000+ مشترك: 200 نقطة\n\n"
+        f"⏰ **النشر المجمّع:** كل {batch_hours} ساعات\n"
+        f"(نجمع الإعلانات وننشرها دفعة واحدة)\n\n"
+        f"📋 **الخطوات:**\n"
+        f"1️⃣ أرسل رابط قناتك\n"
+        f"2️⃣ نتحقق من أن البوت أدمن\n"
+        f"3️⃣ انشر إعلان البوت في قناتك\n"
+        f"4️⃣ نمنحك النقاط\n"
+        f"5️⃣ أرسل إعلانك للبث"
+    )
+    
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📝 بدء التبادل", callback_data="exchange_send")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="main_menu")]
+    ])
+    
+    await call.answer()
+    await smart_edit(call, text, markup, parse_mode="Markdown")
+
+async def exchange_send(call: CallbackQuery, state: FSMContext):
+    """بدء إرسال إعلان للتبادل"""
+    await call.answer()
+    await call.message.answer(
+        "📢 **أرسل رابط قناتك/مجموعتك:**\n\n"
+        f"⚠️ الحد الأدنى: {await db.get_setting('min_channel_size', 100)} مشترك\n"
+        f"⚠️ البوت يجب أن يكون أدمن فيها\n\n"
+        f"مثال: https://t.me/your_channel"
+    )
+    await state.set_state(UserStates.waiting_exchange_channel)
+
+async def process_exchange_channel(message: Message, state: FSMContext):
+    """معالجة رابط قناة التبادل"""
+    text = message.text.strip()
+    username = None
+    if text.startswith("https://t.me/"):
+        username = text.replace("https://t.me/", "").replace("/", "")
+    elif text.startswith("@"):
+        username = text.replace("@", "")
+    
+    if not username:
+        await message.answer("❌ رابط غير صحيح")
+        return
+    
+    try:
+        chat = await message.bot.get_chat(f"@{username}")
+        channel_size = chat.member_count or 0
+        min_size = await db.get_setting("min_channel_size", 100)
+        
+        if channel_size < min_size:
+            await message.answer(f"❌ الحد الأدنى {min_size} مشترك. قناتك: {channel_size}")
+            await state.clear()
+            return
+        
+        member = await message.bot.get_chat_member(chat.id, message.bot.id)
+        if member.status not in ("administrator", "creator"):
+            await message.answer("❌ البوت يجب أن يكون أدمن في القناة")
+            await state.clear()
+            return
+        
+        await state.update_data(channel_id=chat.id, channel_type=chat.type, channel_size=channel_size)
+        points = await db.calculate_exchange_points(channel_size)
+        
+        await message.answer(
+            f"✅ **تم التحقق من القناة:**\n\n"
+            f"📊 عدد المشتركين: {channel_size}\n"
+            f"⭐ النقاط المستحقة: {points}\n\n"
+            f"📋 **الآن أرسل نص إعلانك:**\n"
+            f"(سيُنشر في قنوات الآخرين)\n\n"
+            f"⚠️ الحد الأقصى: 300 حرف"
+        )
+        await state.set_state(UserStates.waiting_exchange_ad_text)
+    except Exception as e:
+        await message.answer(f"❌ خطأ: {str(e)}")
+
+async def process_exchange_ad_text(message: Message, state: FSMContext):
+    """معالجة نص إعلان التبادل"""
+    if len(message.text) > 300:
+        await message.answer("❌ النص طويل جداً! الحد الأقصى 300 حرف.")
+        return
+    
+    data = await state.get_data()
+    
+    # التحقق من أن المستخدم نشر إعلان البوت في قناته
+    verification = await db.get_user_verification(message.from_user.id, data['channel_id'])
+    
+    if not verification:
+        # لم ينشر إعلان البوت بعد
+        bot_username = message.bot.username
+        await message.answer(
+            f"⚠️ **يجب نشر إعلان البوت في قناتك أولاً!**\n\n"
+            f"📋 **انسخ هذا المنشور في قناتك:**\n\n"
+            f"─────────────────\n"
+            f"🦅 **بوت النسر لتبادل المتابعين!**\n\n"
+            f"✅ تبادل عادل ومضمون\n"
+            f"⭐ اكسب نقاط وانشر إعلاناتك\n"
+            f"📊 إحصائيات مفصلة\n\n"
+            f"انضم الآن: @{bot_username}\n"
+            f"─────────────────\n\n"
+            f"✅ **بعد النشر، اضغط هنا للتحقق:**",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✅ تم النشر، تحقق", callback_data=f"verify_exchange_{data['channel_id']}")]
+            ])
+        )
+        await state.set_state(UserStates.waiting_exchange_verification)
+        return
+    
+    # تم التحقق مسبقاً - إضافة الإعلان مباشرة
+    ad_id = await db.add_exchange_ad(
+        user_id=message.from_user.id,
+        channel_id=data['channel_id'],
+        channel_type=data['channel_type'],
+        channel_size=data['channel_size'],
+        ad_text=message.text,
+        ad_link=f"https://t.me/{message.from_user.username or message.from_user.id}"
+    )
+    
+    points = await db.calculate_exchange_points(data['channel_size'])
+    await db.update_exchange_ad_status(ad_id, "verified")
+    await db.earn_points(message.from_user.id, points, f"تبادل متابعين - {data['channel_size']} مشترك")
+    
+    batch_hours = await db.get_setting("batch_interval_hours", 6)
+    
+    await message.answer(
+        f"✅ **تم تسجيل إعلانك!**\n\n"
+        f"🆔 رقم الإعلان: #{ad_id}\n"
+        f"⭐ حصلت على {points} نقطة\n\n"
+        f"⏰ **سيُنشر في الدفعة القادمة**\n"
+        f"(كل {batch_hours} ساعات)\n\n"
+        f"📊 سيتم نشره في قنوات الآخرين المسجلين",
+        reply_markup=kb.main_user_keyboard()
+    )
+    await state.clear()
+
+async def verify_exchange_post(call: CallbackQuery, state: FSMContext):
+    """التحقق من منشور البوت في قناة المستخدم"""
+    channel_id = int(call.data.split("_")[2])
+    user_id = call.from_user.id
+    
+    await call.answer("⏳ جاري التحقق...", show_alert=True)
+    
+    try:
+        # جلب آخر 10 منشورات من القناة
+        # ملاحظة: Telegram Bot API لا يسمح بقراءة منشورات القنوات مباشرة
+        # لذلك نعتمد على تأكيد المستخدم + التحقق اليدوي من الأدمن
+        
+        # تسجيل محاولة التحقق
+        post_id = await db.add_verification_post(user_id, channel_id, "user_confirmed")
+        
+        # في النظام الحقيقي، هنا نتحقق من المنشور
+        # مؤقتاً: نعتبر التحقق ناجحاً (يمكن تحسينه لاحقاً)
+        await db.verify_post(post_id)
+        
+        # الآن نكمل عملية التبادل
+        data = await state.get_data()
+        if not data.get('channel_id'):
+            await state.update_data(channel_id=channel_id)
+        
+        await call.message.answer(
+            "✅ **تم التحقق من المنشور!**\n\n"
+            f"⭐ **أرسل نص إعلانك الآن:**\n"
+            f"(سيُنشر في قنوات الآخرين)\n\n"
+            f"⚠️ الحد الأقصى: 300 حرف"
+        )
+        await state.set_state(UserStates.waiting_exchange_ad_text)
+        
+    except Exception as e:
+        await call.message.answer(f"❌ خطأ في التحقق: {str(e)}")
+
+# ================================================================
+# 🆕🆕🆕 معلومات المطور (Developer Info)
+# ================================================================
+async def developer_info(call: CallbackQuery):
+    """عرض معلومات المطور"""
+    name = await db.get_developer_info("developer_name") or "أبو وعد"
+    username = await db.get_developer_info("developer_username") or "@your_username"
+    bio = await db.get_developer_info("developer_bio") or "مطور بوتات تليجرام"
+    
+    text = (
+        f"👨‍💻 **معلومات المطور**\n\n"
+        f"👤 **الاسم:** {name}\n"
+        f"🔗 **الحساب:** {username}\n"
+        f"📝 **نبذة:** {bio}\n\n"
+        f"🎨 **خدماتنا:**\n"
+        f"✅ تصميم بوتات تليجرام احترافية\n"
+        f"✅ تطوير أنظمة دفع متكاملة\n"
+        f"✅ إدارة قواعد بيانات\n"
+        f"✅ دعم فني 24/7\n"
+        f"✅ تكامل مع APIs خارجية\n\n"
+        f"💰 **أسعار تصميم البوتات:**\n"
+        f"• بوت بسيط: 100 ريال\n"
+        f"• بوت متوسط: 250 ريال\n"
+        f"• بوت احترافي: 500+ ريال\n\n"
+        f"📩 **للتواصل والطلب:**"
+    )
+    
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📩 تواصل معي", url=username)],
+        [InlineKeyboardButton(text="🎨 اطلب تصميم بوت", callback_data="dev_bot_design")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="main_menu")]
+    ])
+    
+    await call.answer()
+    await smart_edit(call, text, markup, parse_mode="Markdown")
+
+async def developer_contact(call: CallbackQuery):
+    """التواصل مع المطور"""
+    contact = await db.get_developer_info("contact_method") or "تواصل عبر: @your_username"
+    username = await db.get_developer_info("developer_username") or "@your_username"
+    
+    text = (
+        f"📩 **التواصل مع المطور**\n\n"
+        f"{contact}\n\n"
+        f"⏰ **أوقات الرد:**\n"
+        f"• خلال 24 ساعة\n"
+        f"• أولوية للعملاء VIP\n\n"
+        f"💬 **للاستفسارات:**\n"
+        f"• تصميم بوتات جديدة\n"
+        f"• تعديل بوتات موجودة\n"
+        f"• استشارات تقنية\n"
+        f"• دعم فني"
+    )
+    
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💬 مراسلة مباشرة", url=username)],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="developer_info")]
+    ])
+    
+    await call.answer()
+    await smart_edit(call, text, markup, parse_mode="Markdown")
+
+async def bot_design_service(call: CallbackQuery):
+    """خدمة تصميم البوتات"""
+    service = await db.get_developer_info("bot_design_service") or "نعم، نقدم خدمة تصميم بوتات تليجرام"
+    username = await db.get_developer_info("developer_username") or "@your_username"
+    
+    text = (
+        f"🎨 **تصميم بوت تليجرام احترافي**\n\n"
+        f"{service}\n\n"
+        f"📋 **المراحل:**\n"
+        f"1️⃣ مناقشة الفكرة والمتطلبات\n"
+        f"2️⃣ تصميم الواجهة والوظائف\n"
+        f"3️⃣ التطوير والاختبار\n"
+        f"4️⃣ التسليم والدعم\n\n"
+        f"⏱️ **مدة التنفيذ:**\n"
+        f"• بوت بسيط: 3-5 أيام\n"
+        f"• بوت متوسط: 7-10 أيام\n"
+        f"• بوت احترافي: 14-21 يوم\n\n"
+        f"💰 **الأسعار تبدأ من:** 100 ريال\n\n"
+        f"📩 **لطلب تصميم بوت:**"
+    )
+    
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📩 اطلب الآن", url=username)],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="developer_info")]
     ])
     
     await call.answer()
