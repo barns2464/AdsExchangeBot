@@ -17,7 +17,7 @@ async def get_conn():
 async def init_db():
     c = await get_conn()
     
-    # ================= جدول المستخدمين (محدّث) =================
+    # ================= جدول المستخدمين =================
     await c.execute("""
         CREATE TABLE IF NOT EXISTS users (
             user_id INTEGER PRIMARY KEY,
@@ -38,7 +38,6 @@ async def init_db():
         )
     """)
     
-    # إضافة الأعمدة الناقصة
     for col, default in [
         ("referral_code", None), ("referred_by", None),
         ("total_earned", 0), ("total_spent", 0),
@@ -78,7 +77,7 @@ async def init_db():
         except Exception:
             pass
     
-    # ================= جدول الإعلانات (محدّث) =================
+    # ================= جدول الإعلانات =================
     await c.execute("""
         CREATE TABLE IF NOT EXISTS ads (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,9 +175,8 @@ async def init_db():
         )
     """)
     
-    # ============ 🆕 الجداول الجديدة ============
+    # ============ 🆕 جداول نظام النقاط والإحالة ============
     
-    # جدول سجل النقاط (كل نقطة مكتسبة/مستهلكة)
     await c.execute("""
         CREATE TABLE IF NOT EXISTS points_transactions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -190,7 +188,6 @@ async def init_db():
         )
     """)
     
-    # جدول الإحالة (من دعا من)
     await c.execute("""
         CREATE TABLE IF NOT EXISTS referrals (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -202,7 +199,6 @@ async def init_db():
         )
     """)
     
-    # جدول المهام اليومية
     await c.execute("""
         CREATE TABLE IF NOT EXISTS daily_quests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -214,7 +210,6 @@ async def init_db():
         )
     """)
     
-    # جدول الأوسمة
     await c.execute("""
         CREATE TABLE IF NOT EXISTS user_badges (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -224,7 +219,6 @@ async def init_db():
         )
     """)
     
-    # جدول جدولة البث (مهم جداً!)
     await c.execute("""
         CREATE TABLE IF NOT EXISTS broadcast_schedule (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -239,7 +233,6 @@ async def init_db():
         )
     """)
     
-    # جدول سجل البث
     await c.execute("""
         CREATE TABLE IF NOT EXISTS broadcast_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -252,7 +245,6 @@ async def init_db():
         )
     """)
     
-    # جدول إعدادات الدفع
     await c.execute("""
         CREATE TABLE IF NOT EXISTS payment_settings (
             key TEXT PRIMARY KEY,
@@ -260,7 +252,6 @@ async def init_db():
         )
     """)
     
-    # جدول طلبات الدفع اليدوية
     await c.execute("""
         CREATE TABLE IF NOT EXISTS payment_orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -270,6 +261,106 @@ async def init_db():
             proof TEXT,
             status TEXT DEFAULT 'pending',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    
+    # ============ 🆕🆕 جداول الإعلانات التجارية والتبادل ============
+    
+    # جدول الإعلانات التجارية
+    await c.execute("""
+        CREATE TABLE IF NOT EXISTS commercial_ads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            content_type TEXT,
+            content_file_id TEXT,
+            content_text TEXT,
+            duration TEXT,
+            target_audience TEXT,
+            schedule_time TEXT,
+            repeat_type TEXT DEFAULT 'once',
+            price_stars INTEGER,
+            price_money REAL,
+            status TEXT DEFAULT 'pending',
+            views INTEGER DEFAULT 0,
+            clicks INTEGER DEFAULT 0,
+            channels_published INTEGER DEFAULT 0,
+            total_channels INTEGER DEFAULT 0,
+            coupon_code TEXT,
+            discount_percent INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    
+    # جدول تبادل المتابعين
+    await c.execute("""
+        CREATE TABLE IF NOT EXISTS exchange_ads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            channel_id INTEGER,
+            channel_type TEXT,
+            channel_size INTEGER DEFAULT 0,
+            ad_text TEXT,
+            ad_link TEXT,
+            status TEXT DEFAULT 'pending',
+            exchange_points INTEGER DEFAULT 0,
+            batch_id INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    
+    # جدول التحقق من المنشورات
+    await c.execute("""
+        CREATE TABLE IF NOT EXISTS verification_posts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            channel_id INTEGER,
+            post_link TEXT,
+            verified INTEGER DEFAULT 0,
+            verified_at TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    
+    # جدول مجموعات البث (Batch)
+    await c.execute("""
+        CREATE TABLE IF NOT EXISTS broadcast_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            scheduled_time TEXT,
+            total_ads INTEGER DEFAULT 0,
+            total_channels INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'pending',
+            sent_count INTEGER DEFAULT 0,
+            failed_count INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    
+    # جدول كوبونات الخصم
+    await c.execute("""
+        CREATE TABLE IF NOT EXISTS coupons (
+            code TEXT PRIMARY KEY,
+            discount_percent INTEGER,
+            max_uses INTEGER DEFAULT 0,
+            used_count INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            expires_at TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    
+    # جدول معلومات المطور
+    await c.execute("""
+        CREATE TABLE IF NOT EXISTS developer_info (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        )
+    """)
+    
+    # جدول إعدادات الإعلانات التجارية
+    await c.execute("""
+        CREATE TABLE IF NOT EXISTS commercial_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT
         )
     """)
     
@@ -284,7 +375,13 @@ async def init_db():
         'points_per_subscribe': '5', 'broadcast_cost_per_10': '100',
         'broadcast_cost_per_50': '400', 'broadcast_cost_all': '1000',
         'vip_points_cost': '500', 'vip_money_cost': '30',
-        'stars_cost': '100'
+        'stars_cost': '100',
+        # 🆕 إعدادات الإعلانات والتبادل
+        'commercial_ads_enabled': '1',
+        'exchange_enabled': '1',
+        'batch_interval_hours': '6',
+        'min_channel_size': '100',
+        'points_per_100_sub': '10'
     }
     for k, v in defaults.items():
         await c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
@@ -300,10 +397,34 @@ async def init_db():
     for k, v in payment_defaults.items():
         await c.execute("INSERT OR IGNORE INTO payment_settings(key,value) VALUES(?,?)", (k, v))
     
+    # 🆕 إعدادات الإعلانات التجارية
+    commercial_defaults = {
+        'bronze_price': '50',
+        'silver_price': '150',
+        'gold_price': '350',
+        'diamond_price': '800'
+    }
+    for k, v in commercial_defaults.items():
+        await c.execute("INSERT OR IGNORE INTO commercial_settings(key,value) VALUES(?,?)", (k, v))
+    
+    # 🆕 معلومات المطور الافتراضية
+    developer_defaults = {
+        'developer_name': 'أبو وعد',
+        'developer_username': '@your_username',
+        'developer_bio': 'مطور بوتات تليجرام',
+        'contact_method': 'تواصل عبر: @your_username',
+        'bot_design_service': 'نعم، نقدم خدمة تصميم بوتات تليجرام احترافية'
+    }
+    for k, v in developer_defaults.items():
+        await c.execute("INSERT OR IGNORE INTO developer_info(key,value) VALUES(?,?)", (k, v))
+    
     # باقات VIP
     await c.execute("INSERT OR IGNORE INTO vip_packages(name,price) VALUES('أساسية',10)")
     await c.execute("INSERT OR IGNORE INTO vip_packages(name,price) VALUES('متقدمة',25)")
     await c.execute("INSERT OR IGNORE INTO vip_packages(name,price) VALUES('احترافية',50)")
+    
+    # 🆕 كوبون ترحيبي
+    await c.execute("INSERT OR IGNORE INTO coupons(code, discount_percent, max_uses) VALUES('WELCOME10', 10, 100)")
     
     # رسائل تلقائية
     msgs = {
@@ -316,7 +437,13 @@ async def init_db():
         'points_earned': '⭐ تم إضافة {points} نقطة! السبب: {reason}',
         'points_spent': '💸 تم خصم {points} نقطة! السبب: {reason}',
         'broadcast_scheduled': '⏰ تم جدولة إعلانك في {time}',
-        'badge_earned': '🏅 مبروك! حصلت على وسام {badge}!'
+        'badge_earned': '🏅 مبروك! حصلت على وسام {badge}!',
+        # 🆕 رسائل جديدة
+        'commercial_ad_received': '📢 تم استلام إعلانك التجاري وسيتم مراجعته',
+        'exchange_ad_received': '🔄 تم تسجيل إعلانك في قائمة التبادل',
+        'exchange_verified': '✅ تم التحقق من منشورك! حصلت على {points} نقطة',
+        'commercial_ad_approved': '✅ تم قبول إعلانك التجاري وبدأ البث',
+        'commercial_ad_rejected': '❌ تم رفض إعلانك التجاري'
     }
     for k, v in msgs.items():
         await c.execute("INSERT OR IGNORE INTO auto_messages(key,value) VALUES(?,?)", (k, v))
@@ -328,7 +455,6 @@ async def init_db():
 # 🔹 المستخدمون
 # ================================================================
 async def get_user(user_id):
-    """إرجاع (balance, is_vip, points)"""
     c = await get_conn()
     cur = await c.execute(
         "SELECT balance, is_vip, points FROM users WHERE user_id = ?", (user_id,)
@@ -341,7 +467,6 @@ async def get_user(user_id):
     return res[0], res[1], res[2]
 
 async def get_user_full(user_id):
-    """إرجاع كل بيانات المستخدم"""
     c = await get_conn()
     cur = await c.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
     return await cur.fetchone()
@@ -380,13 +505,11 @@ async def get_all_users():
     return [r[0] for r in await cur.fetchall()]
 
 # ================================================================
-# 🔹 نظام النقاط (جديد)
+# 🔹 نظام النقاط
 # ================================================================
 async def earn_points(user_id, amount, reason="مكافأة"):
-    """كسب نقاط مع تسجيل في السجل ومراعاة الحد اليومي"""
     c = await get_conn()
     
-    # التحقق من الحد اليومي
     cur = await c.execute(
         "SELECT daily_points_today FROM users WHERE user_id = ?", (user_id,)
     )
@@ -399,20 +522,17 @@ async def earn_points(user_id, amount, reason="مكافأة"):
         if amount <= 0:
             return 0
     
-    # إضافة النقاط
     await c.execute(
         "UPDATE users SET points = points + ?, total_earned = total_earned + ?, "
         "daily_points_today = daily_points_today + ? WHERE user_id = ?",
         (amount, amount, amount, user_id)
     )
     
-    # تسجيل في السجل
     await c.execute(
         "INSERT INTO points_transactions(user_id, amount, type, reason) VALUES(?,?,?,?)",
         (user_id, amount, "earned", reason)
     )
     
-    # تحديث الوسام والمستوى
     await update_badge(user_id)
     await update_level(user_id)
     
@@ -420,7 +540,6 @@ async def earn_points(user_id, amount, reason="مكافأة"):
     return amount
 
 async def spend_points(user_id, amount, reason="استخدام"):
-    """صرف نقاط مع تسجيل في السجل"""
     c = await get_conn()
     cur = await c.execute("SELECT points FROM users WHERE user_id = ?", (user_id,))
     row = await cur.fetchone()
@@ -439,14 +558,12 @@ async def spend_points(user_id, amount, reason="استخدام"):
     return True
 
 async def get_points_balance(user_id):
-    """رصيد النقاط الحالي"""
     c = await get_conn()
     cur = await c.execute("SELECT points FROM users WHERE user_id = ?", (user_id,))
     row = await cur.fetchone()
     return row[0] if row else 0
 
 async def get_points_history(user_id, limit=20):
-    """سجل آخر عمليات النقاط"""
     c = await get_conn()
     cur = await c.execute(
         "SELECT amount, type, reason, created_at FROM points_transactions "
@@ -456,16 +573,14 @@ async def get_points_history(user_id, limit=20):
     return await cur.fetchall()
 
 async def reset_daily_points():
-    """إعادة تعيين النقاط اليومية (يُستدعى يومياً)"""
     c = await get_conn()
     await c.execute("UPDATE users SET daily_points_today = 0")
     await c.commit()
 
 # ================================================================
-# 🔹 نظام الإحالة (جديد)
+# 🔹 نظام الإحالة
 # ================================================================
 async def generate_referral_code(user_id):
-    """توليد كود إحالة فريد"""
     import random, string
     code = "REF_" + ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
     c = await get_conn()
@@ -476,7 +591,6 @@ async def generate_referral_code(user_id):
     return code
 
 async def get_referral_code(user_id):
-    """الحصول على كود الإحالة"""
     c = await get_conn()
     cur = await c.execute("SELECT referral_code FROM users WHERE user_id = ?", (user_id,))
     row = await cur.fetchone()
@@ -485,37 +599,30 @@ async def get_referral_code(user_id):
     return await generate_referral_code(user_id)
 
 async def process_referral(new_user_id, referrer_id):
-    """معالجة إحالة جديدة"""
     c = await get_conn()
     
-    # التحقق من عدم التكرار
     cur = await c.execute(
         "SELECT id FROM referrals WHERE referred_id = ?", (new_user_id,)
     )
     if await cur.fetchone():
         return False, "تم استخدام هذا الكود مسبقاً"
     
-    # التحقق أن المستخدم لم يدع نفسه
     if new_user_id == referrer_id:
         return False, "لا يمكنك دعوة نفسك"
     
-    # تسجيل الإحالة
     await c.execute(
         "INSERT INTO referrals(referrer_id, referred_id) VALUES(?,?)",
         (referrer_id, new_user_id)
     )
     
-    # تحديث referred_by
     await c.execute(
         "UPDATE users SET referred_by = ? WHERE user_id = ?",
         (referrer_id, new_user_id)
     )
     
-    # منح نقاط للمدعو
     points_per_join = await get_setting("points_per_join", 10)
     await earn_points(new_user_id, points_per_join, "مكافأة الانضمام")
     
-    # منح نقاط للداعي فوراً
     points_per_referral = await get_setting("points_per_referral", 20)
     await earn_points(referrer_id, points_per_referral, f"دعوة مستخدم جديد #{new_user_id}")
     
@@ -523,7 +630,6 @@ async def process_referral(new_user_id, referrer_id):
     return True, "تمت الإحالة بنجاح"
 
 async def get_referral_stats(user_id):
-    """إحصائيات الإحالة للمستخدم"""
     c = await get_conn()
     cur = await c.execute(
         "SELECT COUNT(*) as total, "
@@ -533,10 +639,9 @@ async def get_referral_stats(user_id):
     return await cur.fetchone()
 
 # ================================================================
-# 🔹 المهام اليومية (جديد)
+# 🔹 المهام اليومية
 # ================================================================
 async def get_daily_quests(user_id):
-    """جلب مهام اليوم"""
     c = await get_conn()
     today = datetime.now().strftime("%Y-%m-%d")
     cur = await c.execute(
@@ -546,7 +651,6 @@ async def get_daily_quests(user_id):
     rows = await cur.fetchall()
     quests = {r[0]: r[1] for r in rows}
     
-    # المهام الافتراضية
     default_quests = {
         'daily_login': 0, 'send_ad': 0, 'invite_friend': 0, 'subscribe_channel': 0
     }
@@ -556,7 +660,6 @@ async def get_daily_quests(user_id):
     return quests
 
 async def complete_quest(user_id, quest_type):
-    """إكمال مهمة يومية"""
     c = await get_conn()
     today = datetime.now().strftime("%Y-%m-%d")
     
@@ -580,7 +683,6 @@ async def complete_quest(user_id, quest_type):
             (user_id, quest_type, today)
         )
     
-    # منح النقاط حسب المهمة
     rewards = {
         'daily_login': 2, 'send_ad': 10, 'invite_friend': 20, 'subscribe_channel': 5
     }
@@ -591,7 +693,6 @@ async def complete_quest(user_id, quest_type):
     return True, points
 
 async def check_all_quests_done(user_id):
-    """التحقق من إكمال كل المهام اليومية"""
     c = await get_conn()
     today = datetime.now().strftime("%Y-%m-%d")
     cur = await c.execute(
@@ -602,10 +703,9 @@ async def check_all_quests_done(user_id):
     return row[0] == 0
 
 # ================================================================
-# 🔹 الأوسمة والمستويات (جديد)
+# 🔹 الأوسمة والمستويات
 # ================================================================
 async def calculate_badge(user_id):
-    """حساب الوسام حسب النقاط المكتسبة"""
     c = await get_conn()
     cur = await c.execute("SELECT total_earned FROM users WHERE user_id = ?", (user_id,))
     row = await cur.fetchone()
@@ -623,12 +723,10 @@ async def calculate_badge(user_id):
         return 'bronze'
 
 async def update_badge(user_id):
-    """تحديث الوسام"""
     c = await get_conn()
     new_badge = await calculate_badge(user_id)
     await c.execute("UPDATE users SET badge = ? WHERE user_id = ?", (new_badge, user_id))
     
-    # تسجيل الوسام الجديد
     cur = await c.execute(
         "SELECT badge FROM user_badges WHERE user_id = ? ORDER BY id DESC LIMIT 1", (user_id,)
     )
@@ -641,7 +739,6 @@ async def update_badge(user_id):
     return new_badge
 
 async def get_badge_info(badge):
-    """معلومات الوسام"""
     badges = {
         'bronze': {'emoji': '🥉', 'name': 'برونزي', 'min': 0},
         'silver': {'emoji': '🥈', 'name': 'فضي', 'min': 500},
@@ -651,17 +748,13 @@ async def get_badge_info(badge):
     return badges.get(badge, badges['bronze'])
 
 async def calculate_level(user_id):
-    """حساب المستوى حسب XP"""
     c = await get_conn()
     cur = await c.execute("SELECT xp FROM users WHERE user_id = ?", (user_id,))
     row = await cur.fetchone()
     xp = row[0] if row else 0
-    
-    # كل 100 XP = مستوى
     return max(1, (xp // 100) + 1)
 
 async def update_level(user_id):
-    """تحديث المستوى"""
     c = await get_conn()
     new_level = await calculate_level(user_id)
     await c.execute("UPDATE users SET level = ? WHERE user_id = ?", (new_level, user_id))
@@ -669,16 +762,14 @@ async def update_level(user_id):
     return new_level
 
 async def add_xp(user_id, amount):
-    """إضافة XP"""
     c = await get_conn()
     await c.execute("UPDATE users SET xp = xp + ? WHERE user_id = ?", (amount, user_id))
     await c.commit()
 
 # ================================================================
-# 🔹 جدولة البث (جديد - مهم جداً!)
+# 🔹 جدولة البث
 # ================================================================
 async def schedule_broadcast(ad_id, scheduled_time, target_type='all', target_count=0):
-    """جدولة بث إعلان في وقت محدد"""
     c = await get_conn()
     cur = await c.execute(
         """INSERT INTO broadcast_schedule 
@@ -690,7 +781,6 @@ async def schedule_broadcast(ad_id, scheduled_time, target_type='all', target_co
     return cur.lastrowid
 
 async def get_pending_broadcasts():
-    """جلب البث المجدول المعلق"""
     c = await get_conn()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cur = await c.execute(
@@ -706,7 +796,6 @@ async def get_pending_broadcasts():
     return await cur.fetchall()
 
 async def get_all_scheduled_broadcasts():
-    """جلب كل البث المجدول"""
     c = await get_conn()
     cur = await c.execute(
         """SELECT bs.id, bs.ad_id, bs.scheduled_time, bs.target_type, 
@@ -720,7 +809,6 @@ async def get_all_scheduled_broadcasts():
     return await cur.fetchall()
 
 async def update_broadcast_status(broadcast_id, status, sent=0, failed=0):
-    """تحديث حالة البث"""
     c = await get_conn()
     await c.execute(
         """UPDATE broadcast_schedule 
@@ -731,7 +819,6 @@ async def update_broadcast_status(broadcast_id, status, sent=0, failed=0):
     await c.commit()
 
 async def add_broadcast_log(ad_id, chat_id, chat_type, chat_title, status="sent"):
-    """تسجيل عملية بث واحدة"""
     c = await get_conn()
     await c.execute(
         """INSERT INTO broadcast_log 
@@ -742,7 +829,6 @@ async def add_broadcast_log(ad_id, chat_id, chat_type, chat_title, status="sent"
     await c.commit()
 
 async def get_broadcast_stats(ad_id):
-    """إحصائيات بث إعلان"""
     c = await get_conn()
     cur = await c.execute(
         """SELECT 
@@ -758,7 +844,6 @@ async def get_broadcast_stats(ad_id):
 # 🔹 المجموعات
 # ================================================================
 async def add_group_with_type(chat_id, title, owner_id, chat_type="group", username=None):
-    """إضافة مجموعة/قناة مع النوع"""
     c = await get_conn()
     await c.execute(
         """INSERT OR IGNORE INTO groups 
@@ -797,7 +882,6 @@ async def get_pending_groups_by_type(chat_type=None):
     return await cur.fetchall()
 
 async def get_approved_chats(chat_type=None):
-    """جلب القنوات/المجموعات المقبولة للبث"""
     c = await get_conn()
     if chat_type:
         cur = await c.execute(
@@ -816,7 +900,7 @@ async def update_group_status(chat_id, status):
     await c.commit()
 
 # ================================================================
-# 🔹 الإعلانات
+# 🔹 الإعلانات العادية
 # ================================================================
 async def add_ad(user_id, group_link, text):
     c = await get_conn()
@@ -848,13 +932,11 @@ async def reject_ad(ad_id):
     await c.commit()
 
 async def get_ad_by_id(ad_id):
-    """جلب إعلان بالـ ID"""
     c = await get_conn()
     cur = await c.execute("SELECT * FROM ads WHERE id = ?", (ad_id,))
     return await cur.fetchone()
 
 async def get_user_ads(user_id):
-    """جلب إعلانات المستخدم"""
     c = await get_conn()
     cur = await c.execute(
         "SELECT id, text, status, created_at FROM ads WHERE user_id = ? ORDER BY id DESC",
@@ -874,7 +956,6 @@ async def add_payment(user_id, amount, ptype):
     await c.commit()
 
 async def get_payment_setting(key, default="0"):
-    """إعدادات الدفع"""
     c = await get_conn()
     cur = await c.execute("SELECT value FROM payment_settings WHERE key = ?", (key,))
     row = await cur.fetchone()
@@ -890,7 +971,6 @@ async def set_payment_setting(key, value):
     await c.commit()
 
 async def add_payment_order(user_id, amount, method, proof=None):
-    """إضافة طلب دفع يدوي"""
     c = await get_conn()
     cur = await c.execute(
         """INSERT INTO payment_orders(user_id, amount, method, proof) 
@@ -901,7 +981,6 @@ async def add_payment_order(user_id, amount, method, proof=None):
     return cur.lastrowid
 
 async def get_pending_payment_orders():
-    """طلبات الدفع المعلقة"""
     c = await get_conn()
     cur = await c.execute(
         """SELECT po.id, po.user_id, po.amount, po.method, po.proof, po.created_at,
@@ -1041,7 +1120,6 @@ async def get_bot_stats():
     }
 
 async def get_top_users(limit=10):
-    """أفضل 10 مستخدمين حسب النقاط"""
     c = await get_conn()
     cur = await c.execute(
         "SELECT user_id, username, points, badge, level FROM users "
@@ -1086,5 +1164,256 @@ async def set_auto_message(key, value):
         """INSERT INTO auto_messages(key,value) VALUES(?,?) 
            ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
         (key, value)
+    )
+    await c.commit()
+
+# ================================================================
+# 🔹🔹🔹 الإعلانات التجارية (جديد)
+# ================================================================
+async def add_commercial_ad(user_id, content_type, content_file_id, content_text,
+                           duration, audience, price_stars, price_money,
+                           schedule_time=None, repeat_type='once', coupon=None, discount=0):
+    """إضافة إعلان تجاري جديد"""
+    c = await get_conn()
+    cur = await c.execute(
+        """INSERT INTO commercial_ads 
+           (user_id, content_type, content_file_id, content_text, duration, 
+            target_audience, price_stars, price_money, schedule_time, repeat_type,
+            coupon_code, discount_percent)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (user_id, content_type, content_file_id, content_text, duration,
+         audience, price_stars, price_money, schedule_time, repeat_type,
+         coupon, discount)
+    )
+    await c.commit()
+    return cur.lastrowid
+
+async def get_commercial_ad(ad_id):
+    """جلب إعلان تجاري بالـ ID"""
+    c = await get_conn()
+    cur = await c.execute("SELECT * FROM commercial_ads WHERE id = ?", (ad_id,))
+    return await cur.fetchone()
+
+async def get_user_commercial_ads(user_id):
+    """جلب كل إعلانات المستخدم التجارية"""
+    c = await get_conn()
+    cur = await c.execute(
+        "SELECT * FROM commercial_ads WHERE user_id = ? ORDER BY created_at DESC",
+        (user_id,)
+    )
+    return await cur.fetchall()
+
+async def update_commercial_ad_status(ad_id, status):
+    """تحديث حالة الإعلان التجاري"""
+    c = await get_conn()
+    await c.execute("UPDATE commercial_ads SET status = ? WHERE id = ?", (status, ad_id))
+    await c.commit()
+
+async def increment_ad_views(ad_id):
+    """زيادة عدد المشاهدات"""
+    c = await get_conn()
+    await c.execute("UPDATE commercial_ads SET views = views + 1 WHERE id = ?", (ad_id,))
+    await c.commit()
+
+async def get_pending_commercial_ads():
+    """جلب الإعلانات التجارية المعلقة"""
+    c = await get_conn()
+    cur = await c.execute("SELECT * FROM commercial_ads WHERE status = 'pending'")
+    return await cur.fetchall()
+
+async def get_active_commercial_ads():
+    """جلب الإعلانات التجارية النشطة"""
+    c = await get_conn()
+    cur = await c.execute("SELECT * FROM commercial_ads WHERE status = 'active'")
+    return await cur.fetchall()
+
+# ================================================================
+# 🔹🔹🔹 تبادل المتابعين (جديد)
+# ================================================================
+async def add_exchange_ad(user_id, channel_id, channel_type, channel_size, ad_text, ad_link):
+    """إضافة إعلان تبادل جديد"""
+    c = await get_conn()
+    cur = await c.execute(
+        """INSERT INTO exchange_ads 
+           (user_id, channel_id, channel_type, channel_size, ad_text, ad_link)
+           VALUES(?,?,?,?,?,?)""",
+        (user_id, channel_id, channel_type, channel_size, ad_text, ad_link)
+    )
+    await c.commit()
+    return cur.lastrowid
+
+async def get_pending_exchange_ads():
+    """جلب إعلانات التبادل المعلقة"""
+    c = await get_conn()
+    cur = await c.execute("SELECT * FROM exchange_ads WHERE status = 'pending'")
+    return await cur.fetchall()
+
+async def get_verified_exchange_ads():
+    """جلب إعلانات التبادل الموثقة"""
+    c = await get_conn()
+    cur = await c.execute("SELECT * FROM exchange_ads WHERE status = 'verified'")
+    return await cur.fetchall()
+
+async def update_exchange_ad_status(ad_id, status):
+    """تحديث حالة إعلان التبادل"""
+    c = await get_conn()
+    await c.execute("UPDATE exchange_ads SET status = ? WHERE id = ?", (status, ad_id))
+    await c.commit()
+
+async def calculate_exchange_points(channel_size):
+    """حساب النقاط حسب حجم القناة"""
+    # كل 100 مشترك = 10 نقاط، بحد أدنى 10 نقاط
+    return max(10, (channel_size // 100) * 10)
+
+async def get_channel_size(bot, channel_id):
+    """جلب عدد المشتركين في القناة"""
+    try:
+        chat = await bot.get_chat(channel_id)
+        return chat.member_count or 0
+    except Exception:
+        return 0
+
+# ================================================================
+# 🔹🔹🔹 التحقق من المنشورات (جديد)
+# ================================================================
+async def add_verification_post(user_id, channel_id, post_link):
+    """تسجيل منشور للتحقق"""
+    c = await get_conn()
+    cur = await c.execute(
+        """INSERT INTO verification_posts (user_id, channel_id, post_link)
+           VALUES(?,?,?)""",
+        (user_id, channel_id, post_link)
+    )
+    await c.commit()
+    return cur.lastrowid
+
+async def verify_post(post_id):
+    """تأكيد التحقق من منشور"""
+    c = await get_conn()
+    await c.execute(
+        "UPDATE verification_posts SET verified = 1, verified_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (post_id,)
+    )
+    await c.commit()
+
+async def get_user_verification(user_id, channel_id):
+    """التحقق من أن المستخدم نشر إعلان البوت في قناته"""
+    c = await get_conn()
+    cur = await c.execute(
+        "SELECT * FROM verification_posts WHERE user_id = ? AND channel_id = ? AND verified = 1",
+        (user_id, channel_id)
+    )
+    return await cur.fetchone()
+
+# ================================================================
+# 🔹🔹🔹 مجموعات البث (Batch) (جديد)
+# ================================================================
+async def create_broadcast_batch(scheduled_time, total_ads, total_channels):
+    """إنشاء مجموعة بث جديدة"""
+    c = await get_conn()
+    cur = await c.execute(
+        """INSERT INTO broadcast_batches (scheduled_time, total_ads, total_channels)
+           VALUES(?,?,?)""",
+        (scheduled_time, total_ads, total_channels)
+    )
+    await c.commit()
+    return cur.lastrowid
+
+async def get_pending_batches():
+    """جلب مجموعات البث المعلقة"""
+    c = await get_conn()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    cur = await c.execute(
+        "SELECT * FROM broadcast_batches WHERE status = 'pending' AND scheduled_time <= ?",
+        (now,)
+    )
+    return await cur.fetchall()
+
+async def update_batch_status(batch_id, status, sent=0, failed=0):
+    """تحديث حالة مجموعة البث"""
+    c = await get_conn()
+    await c.execute(
+        "UPDATE broadcast_batches SET status = ?, sent_count = sent_count + ?, failed_count = failed_count + ? WHERE id = ?",
+        (status, sent, failed, batch_id)
+    )
+    await c.commit()
+
+# ================================================================
+# 🔹🔹🔹 كوبونات الخصم (جديد)
+# ================================================================
+async def validate_coupon(code):
+    """التحقق من صحة الكوبون"""
+    c = await get_conn()
+    cur = await c.execute(
+        "SELECT * FROM coupons WHERE code = ? AND is_active = 1",
+        (code,)
+    )
+    coupon = await cur.fetchone()
+    if not coupon:
+        return None, "كوبون غير موجود"
+    if coupon['max_uses'] > 0 and coupon['used_count'] >= coupon['max_uses']:
+        return None, "الكوبون مستخدم بالكامل"
+    if coupon['expires_at'] and coupon['expires_at'] < datetime.now().strftime("%Y-%m-%d"):
+        return None, "الكوبون منتهي الصلاحية"
+    return coupon, None
+
+async def use_coupon(code):
+    """استخدام كوبون (زيادة عداد الاستخدام)"""
+    c = await get_conn()
+    await c.execute(
+        "UPDATE coupons SET used_count = used_count + 1 WHERE code = ?",
+        (code,)
+    )
+    await c.commit()
+
+async def add_coupon(code, discount, max_uses=0, expires_at=None):
+    """إضافة كوبون جديد"""
+    c = await get_conn()
+    await c.execute(
+        """INSERT INTO coupons (code, discount_percent, max_uses, expires_at)
+           VALUES(?,?,?,?)""",
+        (code, discount, max_uses, expires_at)
+    )
+    await c.commit()
+
+# ================================================================
+# 🔹🔹🔹 معلومات المطور (جديد)
+# ================================================================
+async def get_developer_info(key):
+    """جلب معلومة عن المطور"""
+    c = await get_conn()
+    cur = await c.execute("SELECT value FROM developer_info WHERE key = ?", (key,))
+    row = await cur.fetchone()
+    return row[0] if row else None
+
+async def set_developer_info(key, value):
+    """تحديث معلومة عن المطور"""
+    c = await get_conn()
+    await c.execute(
+        """INSERT INTO developer_info(key,value) VALUES(?,?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
+        (key, value)
+    )
+    await c.commit()
+
+async def get_commercial_setting(key, default=None):
+    """جلب إعداد من إعدادات الإعلانات التجارية"""
+    c = await get_conn()
+    cur = await c.execute("SELECT value FROM commercial_settings WHERE key = ?", (key,))
+    row = await cur.fetchone()
+    if row:
+        try:
+            return int(row[0])
+        except:
+            return row[0]
+    return default
+
+async def set_commercial_setting(key, value):
+    """تحديث إعداد من إعدادات الإعلانات التجارية"""
+    c = await get_conn()
+    await c.execute(
+        """INSERT INTO commercial_settings(key,value) VALUES(?,?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
+        (key, str(value))
     )
     await c.commit()
