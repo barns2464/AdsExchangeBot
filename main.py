@@ -56,6 +56,10 @@ dp.message.register(handlers.process_group_link, F.text, UserStates.waiting_for_
 # ================================================================
 # ============ 4) Callbacks المستخدم ============
 # ================================================================
+
+# ✅ handler جديد لزر الرجوع main_menu
+dp.callback_query.register(handlers.show_main_menu, F.data == "main_menu")
+
 # إضافة إعلان
 dp.callback_query.register(handlers.cb_add_ad, F.data == "add_ad")
 
