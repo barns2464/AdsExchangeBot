@@ -47,7 +47,6 @@ async def show_panel_3(call: CallbackQuery):
 # ================================================================
 # 🔹 اللوحة الأولى
 # ================================================================
-# 1) طلبات المجموعات
 async def pending_groups(call: CallbackQuery):
     groups = await db.get_pending_groups()
     if not groups:
@@ -75,7 +74,6 @@ async def reject_grp(call: CallbackQuery):
     await call.message.edit_text(f"❌ تم رفض المجموعة {chat_id}.")
     await call.answer()
 
-# 2) طلبات الإعلانات
 async def pending_ads(call: CallbackQuery):
     ads = await db.get_pending_ads()
     if not ads:
@@ -92,17 +90,16 @@ async def pending_ads(call: CallbackQuery):
 
 async def approve_ad(call: CallbackQuery):
     ad_id = int(call.data.split("_")[2])
-    await db.update_ad_status(ad_id, "approved")
+    await db.update_ad_status(ad_id, 1)
     await call.message.edit_text(f"✅ تم نشر الإعلان #{ad_id}.")
     await call.answer()
 
 async def reject_ad(call: CallbackQuery):
     ad_id = int(call.data.split("_")[2])
-    await db.update_ad_status(ad_id, "rejected")
+    await db.update_ad_status(ad_id, 2)
     await call.message.edit_text(f"❌ تم رفض الإعلان #{ad_id}.")
     await call.answer()
 
-# 3) الإحصائيات
 async def show_stats(call: CallbackQuery):
     s = await db.get_bot_stats()
     text = (
@@ -119,7 +116,6 @@ async def show_stats(call: CallbackQuery):
 # ================================================================
 # 🔹 اللوحة الثانية
 # ================================================================
-# 4) باقات VIP
 async def vip_packages(call: CallbackQuery):
     packages = await db.get_vip_packages()
     lines = ["💼 باقات الرعاية (VIP):\n"]
@@ -150,7 +146,6 @@ async def process_vip_price(message: Message, state: FSMContext):
                          reply_markup=kb.back_to_panel_kb(2))
     await state.clear()
 
-# 5) قنوات الاشتراك الإجباري
 async def required_channels(call: CallbackQuery):
     channels = await db.get_required_channels()
     lines = ["🔗 قنوات الاشتراك الإجباري:\n"]
@@ -182,7 +177,6 @@ async def delete_channel(call: CallbackQuery):
     await call.message.edit_text("✅ تم حذف القناة.")
     await call.answer()
 
-# 6) إنشاء فعالية
 async def create_giveaway_start(call: CallbackQuery, state: FSMContext):
     await call.message.answer("أرسل اسم الفعالية:")
     await state.set_state(AdminStates.waiting_for_giveaway_title)
@@ -199,7 +193,6 @@ async def process_giveaway_prize(message: Message, state: FSMContext):
     await message.answer("✅ تم إنشاء الفعالية بنجاح!", reply_markup=kb.back_to_panel_kb(2))
     await state.clear()
 
-# 7) بث رسالة
 async def broadcast_start(call: CallbackQuery, state: FSMContext):
     await call.message.answer("📢 أرسل الرسالة للبث (أو /cancel):")
     await state.set_state(AdminStates.waiting_for_broadcast)
@@ -225,7 +218,6 @@ async def process_broadcast(message: Message, state: FSMContext):
 # ================================================================
 # 🔹 اللوحة الثالثة
 # ================================================================
-# 8) إعدادات الحماية
 async def spam_settings(call: CallbackQuery):
     on = await db.get_setting("spam_protection", 1)
     text = (
@@ -251,7 +243,6 @@ async def spam_toggle(call: CallbackQuery):
     )
     await call.answer()
 
-# 9) الرسائل التلقائية
 async def auto_messages(call: CallbackQuery):
     msgs = await db.get_auto_messages()
     lines = ["📝 الرسائل التلقائية:\n"]
@@ -276,7 +267,6 @@ async def process_auto_msg(message: Message, state: FSMContext):
     await message.answer("✅ تم التحديث.", reply_markup=kb.back_to_panel_kb(3))
     await state.clear()
 
-# 10) النقاط والعمولات
 async def points_settings(call: CallbackQuery):
     rate = await db.get_setting("points_rate", 10)
     comm = await db.get_setting("commission", 10)
