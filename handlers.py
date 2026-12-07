@@ -1,51 +1,88 @@
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram import Bot, types, F
+from aiogram.filters import CommandStart, Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, Message, LabeledPrice, PreCheckoutQuery
+from config import ADMIN_ID, MAIN_CHANNEL
+import keyboards as kb
+import database as db
+import random
 
-# ============ اللوحة الرئيسية (اختيار اللوحة) ============
-def main_panel_kb():
-    kb = [
-        [InlineKeyboardButton(text="🔹 اللوحة الأولى — الأساسية", callback_data="panel_1")],
-        [InlineKeyboardButton(text="🔹 اللوحة الثانية — التجارية", callback_data="panel_2")],
-        [InlineKeyboardButton(text="🔹 اللوحة الثالثة — التحكم", callback_data="panel_3")],
-    ]
-    return InlineKeyboardMarkup(inline_keyboard=kb)
+class UserStates(StatesGroup):
+    waiting_for_link = State()
+    waiting_for_text = State()
 
-# ============ اللوحة الأولى ============
-def panel_1_kb():
-    kb = [
-        [InlineKeyboardButton(text="✅ طلبات المجموعات", callback_data="admin_pending_groups")],
-        [InlineKeyboardButton(text="📝 طلبات الإعلانات", callback_data="admin_pending_ads")],
-        [InlineKeyboardButton(text="📊 إحصائيات البوت", callback_data="admin_stats")],
-        [InlineKeyboardButton(text="🏠 الرئيسية", callback_data="main_panel"),
-         InlineKeyboardButton(text="➡️ التالية", callback_data="panel_2")],
-    ]
-    return InlineKeyboardMarkup(inline_keyboard=kb)
+# --- التحقق من الاشتراك ---
+async def check_sub(bot: Bot, user_id: int) -> bool:
+    try:
+        member = await bot.get_chat_member(chat_id=MAIN_CHANNEL, user_id=user_id)
+        if member.status in ["left", "kicked"]: return False
+        extra = await db.get_force_channels()
+        for ch_id, _ in extra:
+            m = await bot.get_chat_member(chat_id=ch_id, user_id=user_id)
+            if m.status in ["left", "kicked"]: return False
+        return True
+    except: return False
 
-# ============ اللوحة الثانية ============
-def panel_2_kb():
-    kb = [
-        [InlineKeyboardButton(text="💼 باقات VIP", callback_data="admin_vip_packages")],
-        [InlineKeyboardButton(text="🔗 قنوات الاشتراك", callback_data="admin_required_channels")],
-        [InlineKeyboardButton(text="🎁 إنشاء فعالية", callback_data="admin_create_giveaway")],
-        [InlineKeyboardButton(text="📢 بث رسالة", callback_data="admin_broadcast")],
-        [InlineKeyboardButton(text="⬅️ السابقة", callback_data="panel_1"),
-         InlineKeyboardButton(text="🏠 الرئيسية", callback_data="main_panel"),
-         InlineKeyboardButton(text="➡️ التالية", callback_data="panel_3")],
-    ]
-    return InlineKeyboardMarkup(inline_keyboard=kb)
+@CommandStart()
+async def cmd_start(message: Message, bot: Bot):
+    await db.get_user(message.from_user.id)
+    if not await check_sub(bot, message.from_user.id):
+        await message.answer("⚠️ يرجى الاشتراك في القنوات أولاً للاستخدام:", reply_markup=kb.force_sub_keyboard([]))
+        return
+    await message.answer("أهلاً بك في بوت النسر 🦅\nاختر من القائمة:", reply_markup=kb.main_menu_keyboard())
 
-# ============ اللوحة الثالثة ============
-def panel_3_kb():
-    kb = [
-        [InlineKeyboardButton(text="🛡️ إعدادات الحماية", callback_data="admin_spam_settings")],
-        [InlineKeyboardButton(text="📝 الرسائل التلقائية", callback_data="admin_auto_messages")],
-        [InlineKeyboardButton(text="⭐ النقاط والعمولات", callback_data="admin_points_settings")],
-        [InlineKeyboardButton(text="⬅️ السابقة", callback_data="panel_2"),
-         InlineKeyboardButton(text="🏠 الرئيسية", callback_data="main_panel")],
-    ]
-    return InlineKeyboardMarkup(inline_keyboard=kb)
+# --- إضافة إعلان (مع نظام النشر السريع بالنجوم) ---
+@F.data == "add_new_ad"
+async def cb_add_ad(call: CallbackQuery, state: FSMContext):
+    await call.message.answer("أرسل رابط مجموعتك:")
+    await state.set_state(UserStates.waiting_for_link)
 
-# ============ زر رجوع عام ============
-def back_to_panel_kb(panel_id):
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="⬅️ رجوع", callback_data=f"panel_{panel_id}")]
+@F.text.startswith("https://t.me/")
+async def process_link(message: Message, state: FSMContext):
+    await state.update_data(link=message.text)
+    await message.answer("أرسل نص الإعلان:")
+    await state.set_state(UserStates.waiting_for_text)
+
+@F.text
+async def process_text(message: Message, state: FSMContext):
+    if await state.get_state() != UserStates.waiting_for_text: return
+    data = await state.get_data()
+    await db.add_ad(message.from_user.id, data['link'], message.text)
+    
+    # عرض خيارات الدفع
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="نشر عادي (انتظار الموافقة)", callback_data="post_free")],
+        [InlineKeyboardButton(text="نشر فوري (50 نجمة) ⭐", callback_data="post_vip")]
     ])
+    await message.answer("تم استلام إعلانك. اختر طريقة النشر:", reply_markup=markup)
+    await state.clear()
+
+# --- الدفع بالنجوم (Telegram Stars) ---
+@F.data == "post_vip"
+async def cb_pay_stars(call: CallbackQuery, bot: Bot):
+    await bot.send_invoice(
+        chat_id=call.from_user.id,
+        title="نشر إعلان فوري",
+        description="سيتم نشر إعلانك في كل المجموعات فوراً دون انتظار.",
+        payload="vip_ad_payload",
+        provider_token="", # اتركه فارغاً للنجوم
+        currency="XTR", # كود عملة النجوم
+        prices=[LabeledPrice(label="نشر VIP", amount=50)]
+    )
+    await call.answer()
+
+@F.pre_checkout_query()
+async def pre_checkout(pre_checkout_query: PreCheckoutQuery):
+    await pre_checkout_query.answer(ok=True)
+
+@F.message(F.successful_payment)
+async def successful_payment(message: Message):
+    await db.add_balance(message.from_user.id, 100) # إضافة نقاط كهدية
+    await message.answer("✅ تم الدفع بنجاح! سيتم نشر إعلانك فوراً وتمت إضافة 100 نقطة لرصيدك.")
+
+# --- الفعاليات والمسابقات ---
+@F.data == "join_giveaway"
+async def cb_join_giveaway(call: CallbackQuery):
+    await db.join_giveaway(1, call.from_user.id) # 1 هو معرف الفعالية النشطة
+    await call.answer("✅ تم تسجيلك في السحب على الجائزة! حظاً موفقاً.", show_alert=True)
