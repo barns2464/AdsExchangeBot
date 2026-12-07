@@ -44,6 +44,16 @@ dp.message.register(admin.process_broadcast, admin.AdminStates.waiting_for_broad
 # 🆕 States جدولة البث
 dp.message.register(admin.process_broadcast_time, F.text, admin.AdminStates.waiting_for_broadcast_time)
 
+# 🆕 States معلومات المطور
+dp.message.register(admin.process_dev_name, F.text, admin.AdminStates.waiting_for_dev_name)
+dp.message.register(admin.process_dev_username, F.text, admin.AdminStates.waiting_for_dev_username)
+dp.message.register(admin.process_dev_bio, F.text, admin.AdminStates.waiting_for_dev_bio)
+dp.message.register(admin.process_dev_service, F.text, admin.AdminStates.waiting_for_dev_service)
+
+# 🆕 States كوبونات الخصم
+dp.message.register(admin.process_coupon_code, F.text, admin.AdminStates.waiting_for_coupon_code)
+dp.message.register(admin.process_coupon_discount, F.text, admin.AdminStates.waiting_for_coupon_discount)
+
 # ================================================================
 # ============ 3) States المستخدم ============
 # ================================================================
@@ -53,6 +63,16 @@ dp.message.register(handlers.process_text, F.text, UserStates.waiting_for_ad_tex
 # 🆕 States إضافة مجموعة/قناة
 dp.message.register(handlers.process_group_link, F.text, UserStates.waiting_for_group_link)
 
+# 🆕 States الإعلانات التجارية
+dp.message.register(handlers.process_commercial_content, F.text, UserStates.waiting_commercial_content)
+dp.message.register(handlers.process_commercial_audience, F.text, UserStates.waiting_commercial_audience)
+dp.message.register(handlers.process_commercial_coupon, F.text, UserStates.waiting_commercial_coupon)
+dp.message.register(handlers.process_payment_proof, F.text, UserStates.waiting_for_payment_proof)
+
+# 🆕 States تبادل المتابعين
+dp.message.register(handlers.process_exchange_channel, F.text, UserStates.waiting_exchange_channel)
+dp.message.register(handlers.process_exchange_ad_text, F.text, UserStates.waiting_exchange_ad_text)
+
 # ================================================================
 # ============ 4) Callbacks المستخدم ============
 # ================================================================
@@ -60,12 +80,27 @@ dp.message.register(handlers.process_group_link, F.text, UserStates.waiting_for_
 # ✅ handler جديد لزر الرجوع main_menu
 dp.callback_query.register(handlers.show_main_menu, F.data == "main_menu")
 
-# إضافة إعلان
+# إضافة إعلان عادي
 dp.callback_query.register(handlers.cb_add_ad, F.data == "add_ad")
 
 # 🆕 إضافة مجموعة/قناة
 dp.callback_query.register(handlers.cb_add_group, F.data == "add_group")
 dp.callback_query.register(handlers.cancel_group, F.data == "cancel_group")
+
+# 🆕 الإعلانات التجارية
+dp.callback_query.register(handlers.commercial_ad_start, F.data == "commercial_ad")
+dp.callback_query.register(handlers.select_commercial_package, F.data.startswith("pkg_"))
+dp.callback_query.register(handlers.process_commercial_payment, F.data.startswith("pay_"))
+
+# 🆕 تبادل المتابعين
+dp.callback_query.register(handlers.exchange_ad_start, F.data == "exchange_ad")
+dp.callback_query.register(handlers.exchange_send, F.data == "exchange_send")
+dp.callback_query.register(handlers.verify_exchange_post, F.data.startswith("verify_exchange_"))
+
+# 🆕 معلومات المطور
+dp.callback_query.register(handlers.developer_info, F.data == "developer_info")
+dp.callback_query.register(handlers.developer_contact, F.data == "dev_contact")
+dp.callback_query.register(handlers.bot_design_service, F.data == "dev_bot_design")
 
 # السحوبات
 dp.callback_query.register(handlers.cb_join_giveaway, F.data.startswith("join_giveaway_"))
@@ -137,6 +172,15 @@ dp.callback_query.register(admin.delete_channel, F.data.startswith("del_ch_"))
 dp.callback_query.register(admin.create_giveaway_start, F.data == "admin_create_giveaway")
 dp.callback_query.register(admin.broadcast_start, F.data == "admin_broadcast")
 
+# 🆕 إدارة الإعلانات التجارية
+dp.callback_query.register(admin.admin_commercial_ads, F.data == "admin_commercial_ads")
+dp.callback_query.register(admin.approve_commercial_ad, F.data.startswith("approve_commercial_"))
+dp.callback_query.register(admin.reject_commercial_ad, F.data.startswith("reject_commercial_"))
+
+# 🆕 إدارة تبادل المتابعين
+dp.callback_query.register(admin.admin_exchange_ads, F.data == "admin_exchange_ads")
+dp.callback_query.register(admin.verify_all_exchange, F.data == "verify_all_exchange")
+
 # ================================================================
 # ============ 8) اللوحة الثالثة — التحكم بالميزات ============
 # ================================================================
@@ -151,8 +195,15 @@ dp.callback_query.register(admin.edit_commission, F.data == "edit_commission")
 # 🆕 الحد اليومي للنقاط
 dp.callback_query.register(admin.edit_daily_limit, F.data == "edit_daily_limit")
 
+# 🆕 إدارة معلومات المطور
+dp.callback_query.register(admin.admin_developer_info, F.data == "admin_developer_info")
+dp.callback_query.register(admin.edit_dev_name, F.data == "edit_dev_name")
+dp.callback_query.register(admin.edit_dev_username, F.data == "edit_dev_username")
+dp.callback_query.register(admin.edit_dev_bio, F.data == "edit_dev_bio")
+dp.callback_query.register(admin.edit_dev_service, F.data == "edit_dev_service")
+
 # ================================================================
-# ============ 9) اللوحة الرابعة — النقاط والدفع (جديدة!) ============
+# ============ 9) اللوحة الرابعة — النقاط والدفع ============
 # ================================================================
 # إحصائيات النقاط
 dp.callback_query.register(admin.points_stats, F.data == "points_stats")
@@ -171,6 +222,10 @@ dp.callback_query.register(admin.toggle_bank, F.data == "toggle_bank")
 dp.callback_query.register(admin.pending_payment_orders, F.data == "pending_payments")
 dp.callback_query.register(admin.approve_payment, F.data.startswith("approve_pay_"))
 dp.callback_query.register(admin.reject_payment, F.data.startswith("reject_pay_"))
+
+# 🆕 إدارة الكوبونات
+dp.callback_query.register(admin.admin_coupons, F.data == "admin_coupons")
+dp.callback_query.register(admin.add_coupon_start, F.data == "add_coupon")
 
 # ================================================================
 # ============ 10) ميزات إضافية ============
@@ -226,6 +281,59 @@ async def check_scheduled_broadcasts():
 scheduler.add_job(check_scheduled_broadcasts, 'interval', minutes=5)
 
 # ================================================================
+# ============ 12) جدولة بث التبادل (كل 6 ساعات) ============
+# ================================================================
+async def check_exchange_batches():
+    """فحص وتنفيذ دفعات تبادل المتابعين"""
+    pending_batches = await db.get_pending_batches()
+    
+    for batch in pending_batches:
+        batch_id = batch[0]
+        scheduled_time = batch[1]
+        
+        # جلب كل الإعلانات الموثقة
+        exchange_ads = await db.get_verified_exchange_ads()
+        
+        if not exchange_ads:
+            await db.update_batch_status(batch_id, "completed")
+            continue
+        
+        # جلب كل القنوات/المجموعات المقبولة
+        chats = await db.get_approved_chats()
+        
+        if not chats:
+            await db.update_batch_status(batch_id, "completed")
+            continue
+        
+        sent = 0
+        failed = 0
+        
+        # نشر كل إعلان في كل قناة
+        for ad in exchange_ads:
+            ad_text = ad[5]  # ad_text
+            ad_link = ad[6]  # ad_link
+            
+            for chat_id, title, chat_type in chats:
+                try:
+                    message_text = f"📢 **إعلان تبادل**\n\n{ad_text}\n\n🔗 {ad_link}"
+                    await bot.send_message(chat_id, message_text, parse_mode="Markdown")
+                    sent += 1
+                except Exception:
+                    failed += 1
+        
+        # تحديث حالة الدفعة
+        await db.update_batch_status(batch_id, "completed", sent, failed)
+        
+        # تحديث حالة كل إعلان
+        for ad in exchange_ads:
+            await db.update_exchange_ad_status(ad[0], "published")
+        
+        print(f"✅ تم بث دفعة تبادل #{batch_id}: نجح={sent}, فشل={failed}")
+
+# إضافة مهمة تبادل المتابعين (كل 6 ساعات)
+scheduler.add_job(check_exchange_batches, 'interval', hours=6)
+
+# ================================================================
 # ============ التشغيل ============
 # ================================================================
 async def main():
@@ -254,6 +362,9 @@ async def main():
     print("📊 نظام النقاط: مفعّل")
     print("💳 نظام الدفع: جاهز للتفعيل من لوحة التحكم")
     print("⏰ جدولة البث: تعمل كل 5 دقائق")
+    print("🔄 تبادل المتابعين: يعمل كل 6 ساعات")
+    print("📢 إعلانات تجارية: جاهزة")
+    print("👨‍💻 معلومات المطور: جاهزة")
     
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
