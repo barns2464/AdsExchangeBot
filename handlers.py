@@ -25,7 +25,7 @@ async def check_sub(bot: Bot, user_id: int) -> bool:
         return True
     except: return False
 
-@CommandStart()
+# تم حذف @CommandStart() من هنا
 async def cmd_start(message: Message, bot: Bot):
     await db.get_user(message.from_user.id)
     if not await check_sub(bot, message.from_user.id):
