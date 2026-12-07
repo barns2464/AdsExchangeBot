@@ -17,23 +17,24 @@ dp = Dispatcher(storage=MemoryStorage())
 scheduler = AsyncIOScheduler(timezone="Asia/Riyadh")
 
 # ================== ربط أوامر المستخدمين ==================
+# نمرر الدوال فقط، والفلاتر موجودة فوقها في ملفاتها الأصلية
 dp.message.register(handlers.cmd_start, F.text == "/start")
-dp.message.register(handlers.process_link, F.text) # <--- تم التعديل هنا
-dp.message.register(handlers.process_text, F.text) 
+dp.message.register(handlers.process_link) 
+dp.message.register(handlers.process_text) 
 
 # ================== ربط أزرار (Callbacks) ==================
-dp.callback_query.register(handlers.cb_add_ad, F.data == "add_new_ad")
-dp.callback_query.register(handlers.cb_join_giveaway, F.data == "join_giveaway")
+dp.callback_query.register(handlers.cb_add_ad)
+dp.callback_query.register(handlers.cb_join_giveaway)
 dp.pre_checkout_query.register(handlers.pre_checkout)
-dp.message.register(handlers.successful_payment, F.successful_payment)
+dp.message.register(handlers.successful_payment)
 
 # ================== ربط لوحة التحكم ==================
 dp.message.register(admin.cmd_admin, F.text == "/admin")
-dp.callback_query.register(admin.pending_groups, F.data == "admin_pending_groups")
-dp.callback_query.register(admin.approve_grp, F.data.startswith("app_grp_"))
-dp.callback_query.register(admin.create_giveaway_start, F.data == "admin_create_giveaway")
-dp.message.register(admin.process_giveaway_title, F.text)
-dp.message.register(admin.process_giveaway_prize, F.text)
+dp.callback_query.register(admin.pending_groups)
+dp.callback_query.register(admin.approve_grp)
+dp.callback_query.register(admin.create_giveaway_start)
+dp.message.register(admin.process_giveaway_title)
+dp.message.register(admin.process_giveaway_prize)
 
 # ================== ربط الميزات الإضافية ==================
 dp.message.register(welcome_new_member, F.new_chat_members)
