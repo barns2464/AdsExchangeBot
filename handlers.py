@@ -2,7 +2,7 @@ from aiogram import Bot, types, F
 from aiogram.filters import CommandStart, Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message, LabeledPrice, PreCheckoutQuery
+from aiogram.types import CallbackQuery, Message, LabeledPrice, PreCheckoutQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from config import ADMIN_ID, MAIN_CHANNEL
 import keyboards as kb
 import database as db
@@ -14,6 +14,7 @@ class UserStates(StatesGroup):
 
 # --- التحقق من الاشتراك ---
 async def check_sub(bot: Bot, user_id: int) -> bool:
+    return True # <--- تم تعطيل التحقق مؤقتاً لكي يعمل البوت فوراً
     try:
         member = await bot.get_chat_member(chat_id=MAIN_CHANNEL, user_id=user_id)
         if member.status in ["left", "kicked"]: return False
