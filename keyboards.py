@@ -1,6 +1,15 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
-# ============ اللوحة الرئيسية (اختيار اللوحة) ============
+# ============ لوحة المستخدم الرئيسية ============
+def main_user_keyboard():
+    kb = [
+        [InlineKeyboardButton(text="📢 إضافة إعلان", callback_data="add_ad")],
+        [InlineKeyboardButton(text="🎁 المشاركة في السحب", callback_data="show_giveaways")],
+        [InlineKeyboardButton(text="💳 رصيدي", callback_data="show_balance")],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+# ============ لوحة الإدارة الرئيسية ============
 def main_panel_kb():
     kb = [
         [InlineKeyboardButton(text="🔹 اللوحة الأولى — الأساسية", callback_data="panel_1")],
@@ -44,8 +53,12 @@ def panel_3_kb():
     ]
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
-# ============ زر رجوع عام ============
+# ============ زر رجوع ============
 def back_to_panel_kb(panel_id):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data=f"panel_{panel_id}")]
     ])
+
+# ============ لوحة الأدمن البسيطة (للدخول السريع) ============
+def admin_panel_keyboard():
+    return main_panel_kb()
