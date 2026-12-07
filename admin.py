@@ -12,46 +12,68 @@ class AdminStates(StatesGroup):
     waiting_for_giveaway_title = State()
     waiting_for_giveaway_prize = State()
 
-# تم حذف @Command("admin") لحل مشكلة الإصدار الجديد
+# ================== لوحة التحكم ==================
 async def cmd_admin(message: Message):
-    if message.from_user.id != ADMIN_ID: return
+    """دخول لوحة التحكم"""
+    if message.from_user.id != ADMIN_ID:
+        return
     await message.answer("👑 لوحة تحكم المطور (النسر):", reply_markup=kb.admin_panel_keyboard())
 
-# --- الموافقة على المجموعات ---
-@F.data == "admin_pending_groups"
+# ================== الموافقة على المجموعات ==================
 async def pending_groups(call: CallbackQuery):
+    """عرض المجموعات المعلقة"""
+    if call.data != "admin_pending_groups":
+        return
     groups = await db.get_pending_groups()
     if not groups:
         await call.message.answer("لا توجد مجموعات جديدة.")
         return
     for chat_id, title in groups:
         markup = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="✅ قبول", callback_data=f"app_grp_{chat_id}"),
-             InlineKeyboardButton(text="❌ رفض", callback_data=f"rej_grp_{chat_id}")]
+            [
+                InlineKeyboardButton(text="✅ قبول", callback_data=f"app_grp_{chat_id}"),
+                InlineKeyboardButton(text="❌ رفض", callback_data=f"rej_grp_{chat_id}")
+            ]
         ])
-        await call.message.answer(f"مجموعة: {title}\nID: `{chat_id}`", reply_markup=markup, parse_mode="Markdown")
+        await call.message.answer(
+            f"مجموعة: {title}\nID: `{chat_id}`",
+            reply_markup=markup,
+            parse_mode="Markdown"
+        )
+    await call.answer()
 
-@F.data.startswith("app_grp_")
 async def approve_grp(call: CallbackQuery):
-    await db.update_group_status(int(call.data.split("_")[2]), 1)
+    """الموافقة على مجموعة"""
+    if not call.data.startswith("app_grp_"):
+        return
+    chat_id = int(call.data.split("_")[2])
+    await db.update_group_status(chat_id, 1)
     await call.message.edit_text("✅ تم القبول.")
+    await call.answer()
 
-# --- إدارة الفعاليات (الجوائز) ---
-@F.data == "admin_create_giveaway"
+# ================== إدارة الفعاليات (الجوائز) ==================
 async def create_giveaway_start(call: CallbackQuery, state: FSMContext):
+    """بدء إنشاء فعالية جديدة"""
+    if call.data != "admin_create_giveaway":
+        return
     await call.message.answer("أرسل اسم الفعالية (مثلاً: سحب على 50 ريال):")
     await state.set_state(AdminStates.waiting_for_giveaway_title)
+    await call.answer()
 
-@F.text
 async def process_giveaway_title(message: Message, state: FSMContext):
-    if await state.get_state() != AdminStates.waiting_for_giveaway_title: return
+    """معالجة عنوان الفعالية"""
+    current_state = await state.get_state()
+    if current_state != AdminStates.waiting_for_giveaway_title:
+        return
     await state.update_data(title=message.text)
     await message.answer("أرسل وصف الجائزة:")
     await state.set_state(AdminStates.waiting_for_giveaway_prize)
 
-@F.text
 async def process_giveaway_prize(message: Message, state: FSMContext):
-    if await state.get_state() != AdminStates.waiting_for_giveaway_prize: return
+    """معالجة جائزة الفعالية"""
+    current_state = await state.get_state()
+    if current_state != AdminStates.waiting_for_giveaway_prize:
+        return
     data = await state.get_data()
     await db.create_giveaway(data['title'], message.text)
     await message.answer("✅ تم إنشاء الفعالية بنجاح! يمكن للمستخدمين الآن المشاركة.")
