@@ -1,11 +1,14 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 # ================================================================
-# 🎨 لوحة المستخدم الرئيسية (محدّثة)
+# 🎨 لوحة المستخدم الرئيسية
 # ================================================================
 def main_user_keyboard():
-    """لوحة المستخدم الرئيسية - تصميم جذاب"""
     kb = [
+        [
+            InlineKeyboardButton(text="📢 إعلان تجاري", callback_data="commercial_ad"),
+            InlineKeyboardButton(text="🔄 تبادل متابعين", callback_data="exchange_ad")
+        ],
         [
             InlineKeyboardButton(text="📢 إضافة إعلان", callback_data="add_ad"),
             InlineKeyboardButton(text="🏢 إضافة مجموعة", callback_data="add_group")
@@ -19,7 +22,8 @@ def main_user_keyboard():
             InlineKeyboardButton(text="📋 مهام اليوم", callback_data="daily_quests")
         ],
         [
-            InlineKeyboardButton(text="🏅 أوسمتي", callback_data="my_badge")
+            InlineKeyboardButton(text="🏅 أوسمتي", callback_data="my_badge"),
+            InlineKeyboardButton(text="👨‍💻 المطور", callback_data="developer_info")
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=kb)
@@ -28,7 +32,6 @@ def main_user_keyboard():
 # 👑 لوحة التحكم الرئيسية (4 لوحات)
 # ================================================================
 def main_panel_kb():
-    """لوحة التحكم الرئيسية - 4 لوحات"""
     kb = [
         [InlineKeyboardButton(text="🔹 اللوحة الأولى — الأساسية", callback_data="panel_1")],
         [InlineKeyboardButton(text="🔹 اللوحة الثانية — التجارية", callback_data="panel_2")],
@@ -41,7 +44,6 @@ def main_panel_kb():
 # 🔹 اللوحة الأولى — الإدارة الأساسية
 # ================================================================
 def panel_1_kb():
-    """اللوحة الأولى - إدارة المجموعات والإعلانات"""
     kb = [
         [
             InlineKeyboardButton(text="✅ طلبات المجموعات", callback_data="admin_pending_groups"),
@@ -61,11 +63,14 @@ def panel_1_kb():
 # 🔹 اللوحة الثانية — الميزات التجارية
 # ================================================================
 def panel_2_kb():
-    """اللوحة الثانية - VIP وقنوات وفعاليات وبث"""
     kb = [
         [
             InlineKeyboardButton(text="💼 باقات VIP", callback_data="admin_vip_packages"),
             InlineKeyboardButton(text="🔗 قنوات الاشتراك", callback_data="admin_required_channels")
+        ],
+        [
+            InlineKeyboardButton(text="📢 إدارة الإعلانات التجارية", callback_data="admin_commercial_ads"),
+            InlineKeyboardButton(text="🔄 إدارة التبادل", callback_data="admin_exchange_ads")
         ],
         [
             InlineKeyboardButton(text="🎁 إنشاء فعالية", callback_data="admin_create_giveaway"),
@@ -83,14 +88,14 @@ def panel_2_kb():
 # 🔹 اللوحة الثالثة — التحكم بالميزات
 # ================================================================
 def panel_3_kb():
-    """اللوحة الثالثة - حماية ورسائل ونقاط"""
     kb = [
         [
             InlineKeyboardButton(text="🛡️ إعدادات الحماية", callback_data="admin_spam_settings"),
             InlineKeyboardButton(text="📝 الرسائل التلقائية", callback_data="admin_auto_messages")
         ],
         [
-            InlineKeyboardButton(text="⭐ النقاط والعمولات", callback_data="admin_points_settings")
+            InlineKeyboardButton(text="⭐ النقاط والعمولات", callback_data="admin_points_settings"),
+            InlineKeyboardButton(text="👨‍💻 معلومات المطور", callback_data="admin_developer_info")
         ],
         [
             InlineKeyboardButton(text="⬅️ السابقة", callback_data="panel_2"),
@@ -101,10 +106,9 @@ def panel_3_kb():
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
 # ================================================================
-# 🔹 اللوحة الرابعة — نظام النقاط والدفع (جديدة!)
+# 🔹 اللوحة الرابعة — النقاط والدفع
 # ================================================================
 def panel_4_kb():
-    """اللوحة الرابعة - نقاط وإحالة ودفع"""
     kb = [
         [
             InlineKeyboardButton(text="📊 إحصائيات النقاط", callback_data="points_stats"),
@@ -128,42 +132,70 @@ def panel_4_kb():
 # 🔙 زر الرجوع العام
 # ================================================================
 def back_to_panel_kb(panel_id):
-    """زر رجوع للوحة محددة"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data=f"panel_{panel_id}")]
     ])
 
-# ================================================================
-# 🎯 لوحة لوحة الأدمن البسيطة
-# ================================================================
 def admin_panel_keyboard():
-    """لوحة الأدمن البسيطة (نفس الرئيسية)"""
     return main_panel_kb()
 
 # ================================================================
-# 🎁 لوحة الفعاليات (للمستخدم)
+# 📢 باقات الإعلانات التجارية
+# ================================================================
+def commercial_ad_packages_kb():
+    kb = [
+        [InlineKeyboardButton(text="🥉 برونزية - 50 نجمة", callback_data="pkg_bronze")],
+        [InlineKeyboardButton(text="🥈 فضية - 150 نجمة", callback_data="pkg_silver")],
+        [InlineKeyboardButton(text="🥇 ذهبية - 350 نجمة", callback_data="pkg_gold")],
+        [InlineKeyboardButton(text="💎 ماسية - 800 نجمة", callback_data="pkg_diamond")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="main_menu")]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+# ================================================================
+# 🔄 تبادل المتابعين
+# ================================================================
+def exchange_ad_options_kb():
+    kb = [
+        [InlineKeyboardButton(text="📝 إرسال إعلان للتبادل", callback_data="exchange_send")],
+        [InlineKeyboardButton(text="📊 إحصائيات التبادل", callback_data="exchange_stats")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="main_menu")]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+# ================================================================
+# 👨‍💻 معلومات المطور
+# ================================================================
+def developer_info_kb():
+    kb = [
+        [InlineKeyboardButton(text="👤 معلومات المطور", callback_data="dev_info_show")],
+        [InlineKeyboardButton(text="📩 تواصل مع المطور", callback_data="dev_contact")],
+        [InlineKeyboardButton(text="🎨 تصميم بوت تليجرام", callback_data="dev_bot_design")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="main_menu")]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+# ================================================================
+# 🎁 لوحة الفعاليات
 # ================================================================
 def giveaway_keyboard(giveaway_id):
-    """زر المشاركة في سحب معين"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎯 مشاركة (50 نقطة)", callback_data=f"join_giveaway_{giveaway_id}")]
     ])
 
 # ================================================================
-# 👥 لوحة دعوة الأصدقاء
+# 👥 دعوة الأصدقاء
 # ================================================================
 def invite_friends_keyboard(ref_link):
-    """أزرار دعوة الأصدقاء"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📤 مشاركة الرابط", switch_inline_query=ref_link)],
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data="main_menu")]
     ])
 
 # ================================================================
-# 📋 لوحة المهام اليومية
+# 📋 المهام اليومية
 # ================================================================
 def daily_quests_keyboard(quests):
-    """أزرار المهام اليومية"""
     quest_names = {
         'daily_login': '🌅 الدخول اليومي',
         'send_ad': '📢 إرسال إعلان',
@@ -183,10 +215,9 @@ def daily_quests_keyboard(quests):
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
 # ================================================================
-# 💳 لوحة الدفع (عند التفعيل)
+# 💳 الدفع
 # ================================================================
 def payment_keyboard():
-    """أزرار الدفع عند التفعيل"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⭐ شراء بالنجوم", callback_data="pay_stars")],
         [InlineKeyboardButton(text="🏦 تحويل بنكي", callback_data="pay_bank")],
@@ -194,23 +225,55 @@ def payment_keyboard():
     ])
 
 # ================================================================
-# 📊 لوحة إحصائيات البث
+# 📊 إحصائيات البث
 # ================================================================
 def broadcast_stats_keyboard(ad_id):
-    """أزرار إحصائيات البث"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📊 تفاصيل البث", callback_data=f"broadcast_stats_{ad_id}")],
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_1")]
     ])
 
 # ================================================================
-# 🎨 لوحة اختيار باقة البث
+# 🎨 باقات البث بالنقاط
 # ================================================================
 def broadcast_package_keyboard(ad_id):
-    """اختيار باقة البث بالنقاط"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📢 10 قنوات (100 نقطة)", callback_data=f"pkg_10_{ad_id}")],
         [InlineKeyboardButton(text="📢 50 قناة (400 نقطة)", callback_data=f"pkg_50_{ad_id}")],
         [InlineKeyboardButton(text="📢 كل القنوات (1000 نقطة)", callback_data=f"pkg_all_{ad_id}")],
         [InlineKeyboardButton(text="⬅️ إلغاء", callback_data="panel_1")]
+    ])
+
+# ================================================================
+# 📢 خيارات نوع الجمهور (إعلانات تجارية)
+# ================================================================
+def audience_selection_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💻 تقني", callback_data="audience_tech")],
+        [InlineKeyboardButton(text="🎮 ترفيهي", callback_data="audience_entertainment")],
+        [InlineKeyboardButton(text="📚 تعليمي", callback_data="audience_education")],
+        [InlineKeyboardButton(text="🌐 عام", callback_data="audience_general")],
+        [InlineKeyboardButton(text="⬅️ إلغاء", callback_data="main_menu")]
+    ])
+
+# ================================================================
+# 💳 طرق الدفع
+# ================================================================
+def payment_method_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⭐ نجوم تليجرام", callback_data="pay_stars_commercial")],
+        [InlineKeyboardButton(text="🏦 تحويل بنكي", callback_data="pay_bank_commercial")],
+        [InlineKeyboardButton(text="❌ إلغاء", callback_data="main_menu")]
+    ])
+
+# ================================================================
+# 👨‍💻 إدارة المطور (للأدمن)
+# ================================================================
+def admin_developer_info_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✏️ تعديل الاسم", callback_data="edit_dev_name")],
+        [InlineKeyboardButton(text="✏️ تعديل اليوزر", callback_data="edit_dev_username")],
+        [InlineKeyboardButton(text="✏️ تعديل النبذة", callback_data="edit_dev_bio")],
+        [InlineKeyboardButton(text="✏️ تعديل خدمة التصميم", callback_data="edit_dev_service")],
+        [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_3")]
     ])
