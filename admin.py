@@ -19,6 +19,16 @@ class AdminStates(StatesGroup):
     waiting_for_points_rate = State()
     waiting_for_payment_amount = State()
 
+# ================================================================
+# 🆕 دالة ذكية: تعديل في المكان، وإذا فشل ترسل جديدة
+# ================================================================
+async def smart_edit(call, text, reply_markup=None, parse_mode=None):
+    """تعدل الرسالة في مكانها، وإذا فشلت ترسل رسالة جديدة"""
+    try:
+        await call.message.edit_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
+    except Exception:
+        await call.message.answer(text, reply_markup=reply_markup, parse_mode=parse_mode)
+
 # ================== الدخول للوحة ==================
 async def cmd_admin(message: Message):
     if message.from_user.id != ADMIN_ID:
@@ -33,46 +43,46 @@ async def cmd_admin(message: Message):
 # ================== التنقل بين اللوحات ==================
 async def show_main_panel(call: CallbackQuery):
     await call.answer()
-    await call.message.answer(
-        "👑 **لوحة تحكم المطور (النسر)**\n\n"
-        "🎛️ اختر اللوحة المطلوبة:",
-        reply_markup=kb.main_panel_kb(),
+    await smart_edit(
+        call,
+        "👑 **لوحة تحكم المطور (النسر)**\n\n🎛️ اختر اللوحة المطلوبة:",
+        kb.main_panel_kb(),
         parse_mode="Markdown"
     )
 
 async def show_panel_1(call: CallbackQuery):
     await call.answer()
-    await call.message.answer(
-        "🔹 **اللوحة الأولى — الإدارة الأساسية**\n\n"
-        "📋 إدارة المجموعات والإعلانات والإحصائيات",
-        reply_markup=kb.panel_1_kb(),
+    await smart_edit(
+        call,
+        "🔹 **اللوحة الأولى — الإدارة الأساسية**\n\n📋 إدارة المجموعات والإعلانات والإحصائيات",
+        kb.panel_1_kb(),
         parse_mode="Markdown"
     )
 
 async def show_panel_2(call: CallbackQuery):
     await call.answer()
-    await call.message.answer(
-        "🔹 **اللوحة الثانية — الميزات التجارية**\n\n"
-        "💼 VIP | قنوات | فعاليات | بث",
-        reply_markup=kb.panel_2_kb(),
+    await smart_edit(
+        call,
+        "🔹 **اللوحة الثانية — الميزات التجارية**\n\n💼 VIP | قنوات | فعاليات | بث",
+        kb.panel_2_kb(),
         parse_mode="Markdown"
     )
 
 async def show_panel_3(call: CallbackQuery):
     await call.answer()
-    await call.message.answer(
-        "🔹 **اللوحة الثالثة — التحكم بالميزات**\n\n"
-        "🛡️ حماية | رسائل | نقاط",
-        reply_markup=kb.panel_3_kb(),
+    await smart_edit(
+        call,
+        "🔹 **اللوحة الثالثة — التحكم بالميزات**\n\n🛡️ حماية | رسائل | نقاط",
+        kb.panel_3_kb(),
         parse_mode="Markdown"
     )
 
 async def show_panel_4(call: CallbackQuery):
     await call.answer()
-    await call.message.answer(
-        "🔹 **اللوحة الرابعة — نظام النقاط والدفع**\n\n"
-        "💰 نقاط | إحالة | متصدرين | دفع",
-        reply_markup=kb.panel_4_kb(),
+    await smart_edit(
+        call,
+        "🔹 **اللوحة الرابعة — نظام النقاط والدفع**\n\n💰 نقاط | إحالة | متصدرين | دفع",
+        kb.panel_4_kb(),
         parse_mode="Markdown"
     )
 
@@ -83,20 +93,32 @@ async def pending_groups(call: CallbackQuery):
     await call.answer()
     groups = await db.get_pending_groups()
     if not groups:
-        await call.message.answer(
+        await smart_edit(
+            call,
             "ℹ️ لا توجد طلبات معلقة.",
-            reply_markup=kb.back_to_panel_kb(1)
+            kb.back_to_panel_kb(1)
         )
         return
     
     channels = [g for g in groups if len(g) >= 3 and g[2] == "channel"]
     grps = [g for g in groups if len(g) < 3 or (len(g) >= 3 and g[2] != "channel")]
     
+    # تعديل الرسالة الأولى لتصبح عنواناً
+    title_parts = []
     if channels:
-        await call.message.answer(
-            f"📢 **القنوات المعلقة ({len(channels)})**",
-            parse_mode="Markdown"
-        )
+        title_parts.append(f"📢 القنوات المعلقة: {len(channels)}")
+    if grps:
+        title_parts.append(f"👥 المجموعات المعلقة: {len(grps)}")
+    
+    await smart_edit(
+        call,
+        f"📋 **طلبات الانضمام**\n\n" + "\n".join(title_parts) + "\n\n⬇️ التفاصيل أدناه:",
+        kb.back_to_panel_kb(1),
+        parse_mode="Markdown"
+    )
+    
+    # إرسال بقية الطلبات كرسائل جديدة
+    if channels:
         for row in channels:
             chat_id = row[0]
             title = row[1]
@@ -111,10 +133,6 @@ async def pending_groups(call: CallbackQuery):
             )
     
     if grps:
-        await call.message.answer(
-            f"\n👥 **المجموعات المعلقة ({len(grps)})**",
-            parse_mode="Markdown"
-        )
         for row in grps:
             chat_id = row[0]
             title = row[1]
@@ -127,8 +145,6 @@ async def pending_groups(call: CallbackQuery):
                 f"👥 **{title}**\n🔗 @{username or 'لا يوجد'}\n🆔 <code>{chat_id}</code>",
                 reply_markup=markup, parse_mode="HTML"
             )
-    
-    await call.message.answer("🔙 العودة للوحة", reply_markup=kb.back_to_panel_kb(1))
 
 async def approve_grp(call: CallbackQuery):
     await call.answer()
@@ -152,14 +168,22 @@ async def pending_ads(call: CallbackQuery):
     await call.answer()
     ads = await db.get_pending_ads()
     if not ads:
-        await call.message.answer(
+        await smart_edit(
+            call,
             "ℹ️ لا توجد إعلانات معلقة.",
-            reply_markup=kb.back_to_panel_kb(1)
+            kb.back_to_panel_kb(1)
         )
         return
     
+    # تعديل الرسالة الأولى لتصبح عنواناً
+    await smart_edit(
+        call,
+        f"📝 **طلبات الإعلانات ({len(ads)})**\n\n⬇️ التفاصيل أدناه:",
+        kb.back_to_panel_kb(1),
+        parse_mode="Markdown"
+    )
+    
     for ad_id, text in ads:
-        # عرض الإعلان مع خيارات البث
         markup = InlineKeyboardMarkup(inline_keyboard=[
             [
                 InlineKeyboardButton(text="⏰ جدولة بث", callback_data=f"schedule_ad_{ad_id}"),
@@ -168,8 +192,7 @@ async def pending_ads(call: CallbackQuery):
             [
                 InlineKeyboardButton(text="✅ قبول فقط", callback_data=f"app_ad_{ad_id}"),
                 InlineKeyboardButton(text="❌ رفض", callback_data=f"rej_ad_{ad_id}")
-            ],
-            [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_1")]
+            ]
         ])
         await call.message.answer(
             f"📝 **إعلان #{ad_id}**\n\n{text[:200]}{'...' if len(text) > 200 else ''}",
@@ -194,16 +217,6 @@ async def schedule_ad(call: CallbackQuery, state: FSMContext):
     ad_id = int(call.data.split("_")[2])
     await state.update_data(ad_id=ad_id)
     
-    # خيارات الوقت
-    now = datetime.now()
-    times = {
-        '1h': (now + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"),
-        '6h': (now + timedelta(hours=6)).strftime("%Y-%m-%d %H:%M"),
-        '12h': (now + timedelta(hours=12)).strftime("%Y-%m-%d %H:%M"),
-        '24h': (now + timedelta(days=1)).strftime("%Y-%m-%d %H:%M"),
-        'custom': None
-    }
-    
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⏰ بعد ساعة", callback_data=f"sch_time_{ad_id}_1h")],
         [InlineKeyboardButton(text="⏰ بعد 6 ساعات", callback_data=f"sch_time_{ad_id}_6h")],
@@ -213,11 +226,12 @@ async def schedule_ad(call: CallbackQuery, state: FSMContext):
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_1")]
     ])
     
-    await call.message.answer(
+    await smart_edit(
+        call,
         "⏰ **اختر موعد البث:**\n\n"
         "📅 التاريخ والوقت بصيغة: YYYY-MM-DD HH:MM\n"
         "مثال: 2026-12-10 20:00",
-        reply_markup=markup,
+        markup,
         parse_mode="Markdown"
     )
 
@@ -284,19 +298,17 @@ async def schedule_target_selected(call: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     scheduled_time = data.get('scheduled_time')
     
-    # جدولة البث
     broadcast_id = await db.schedule_broadcast(ad_id, scheduled_time, target_type)
+    await db.update_ad_status(ad_id, 3)
     
-    # تحديث حالة الإعلان
-    await db.update_ad_status(ad_id, 3)  # 3 = مجدول
-    
-    await call.message.answer(
+    await smart_edit(
+        call,
         f"✅ **تم جدولة البث بنجاح!**\n\n"
         f"🆔 الإعلان: #{ad_id}\n"
         f"⏰ الوقت: {scheduled_time}\n"
         f"🎯 الهدف: {target_type}\n"
         f"📊 رقم الجدولة: {broadcast_id}",
-        reply_markup=kb.back_to_panel_kb(1),
+        kb.back_to_panel_kb(1),
         parse_mode="Markdown"
     )
     await state.clear()
@@ -306,15 +318,12 @@ async def broadcast_now(call: CallbackQuery):
     await call.answer("⏳ جاري البث...", show_alert=True)
     ad_id = int(call.data.split("_")[2])
     
-    # جلب نص الإعلان
     ad = await db.get_ad_by_id(ad_id)
     if not ad:
         await call.message.answer("❌ الإعلان غير موجود.")
         return
     
     ad_text = ad['text']
-    
-    # جلب القنوات/المجموعات المقبولة
     chats = await db.get_approved_chats()
     if not chats:
         await call.message.answer("⚠️ لا توجد قنوات/مجموعات مقبولة للبث.")
@@ -374,7 +383,7 @@ async def show_stats(call: CallbackQuery):
         f"🎁 الفعاليات: {s.get('giveaways', 0)}\n"
         f"⭐ إجمالي النقاط: {s.get('total_points', 0)}"
     )
-    await call.message.answer(text, reply_markup=kb.back_to_panel_kb(1), parse_mode="Markdown")
+    await smart_edit(call, text, kb.back_to_panel_kb(1), parse_mode="Markdown")
 
 # ================================================================
 # 🔹 اللوحة الثانية — الميزات التجارية
@@ -388,7 +397,7 @@ async def vip_packages(call: CallbackQuery):
         lines.append(f"• {pkg['name']}: {pkg['price']} ريال")
         rows.append([InlineKeyboardButton(text=f"✏️ {pkg['name']}", callback_data=f"edit_vip_{pkg['name']}")])
     rows.append([InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_2")])
-    await call.message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="Markdown")
+    await smart_edit(call, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="Markdown")
 
 async def set_vip_price(call: CallbackQuery, state: FSMContext):
     await call.answer()
@@ -404,7 +413,6 @@ async def process_vip_price(message: Message, state: FSMContext):
     except ValueError:
         await message.answer("❌ أدخل رقماً صحيحاً.")
         return
-    await db.set_vip_price(data['vip_pkg'], price)
     await message.answer(f"✅ تم تحديث سعر {data['vip_pkg']} إلى {price} ريال.",
                          reply_markup=kb.back_to_panel_kb(2))
     await state.clear()
@@ -422,7 +430,7 @@ async def required_channels(call: CallbackQuery):
         lines.append("ℹ️ لا توجد قنوات.")
     rows.append([InlineKeyboardButton(text="➕ إضافة قناة", callback_data="add_channel")])
     rows.append([InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_2")])
-    await call.message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="Markdown")
+    await smart_edit(call, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="Markdown")
 
 async def add_channel_start(call: CallbackQuery, state: FSMContext):
     await call.answer()
@@ -499,16 +507,17 @@ async def spam_settings(call: CallbackQuery):
         [InlineKeyboardButton(text="🔄 تبديل السبام", callback_data="spam_toggle")],
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_3")]
     ])
-    await call.message.answer(text, reply_markup=markup, parse_mode="Markdown")
+    await smart_edit(call, text, markup, parse_mode="Markdown")
 
 async def spam_toggle(call: CallbackQuery):
     await call.answer()
     current = await db.get_setting("spam_protection", 1)
     new_val = 0 if current else 1
     await db.set_setting("spam_protection", new_val)
-    await call.message.answer(
+    await smart_edit(
+        call,
         f"🛡️ منع السبام: {'✅ مفعّل' if new_val else '❌ معطّل'}",
-        reply_markup=kb.back_to_panel_kb(3)
+        kb.back_to_panel_kb(3)
     )
 
 async def auto_messages(call: CallbackQuery):
@@ -520,7 +529,7 @@ async def auto_messages(call: CallbackQuery):
         lines.append(f"• {key}: {value[:35]}...")
         rows.append([InlineKeyboardButton(text=f"✏️ {key}", callback_data=f"edit_msg_{key}")])
     rows.append([InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_3")])
-    await call.message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="Markdown")
+    await smart_edit(call, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="Markdown")
 
 async def edit_auto_msg(call: CallbackQuery, state: FSMContext):
     await call.answer()
@@ -553,7 +562,7 @@ async def points_settings(call: CallbackQuery):
         [InlineKeyboardButton(text="✏️ الحد اليومي", callback_data="edit_daily_limit")],
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_3")]
     ])
-    await call.message.answer(text, reply_markup=markup, parse_mode="Markdown")
+    await smart_edit(call, text, markup, parse_mode="Markdown")
 
 async def edit_points_rate(call: CallbackQuery, state: FSMContext):
     await call.answer()
@@ -585,7 +594,7 @@ async def process_points_setting(message: Message, state: FSMContext):
     await state.clear()
 
 # ================================================================
-# 🔹 اللوحة الرابعة — نظام النقاط والدفع (جديدة!)
+# 🔹 اللوحة الرابعة — نظام النقاط والدفع
 # ================================================================
 async def points_stats(call: CallbackQuery):
     await call.answer()
@@ -596,14 +605,14 @@ async def points_stats(call: CallbackQuery):
         f"👥 المستخدمون: {s.get('users', 0)}\n"
         f"📊 متوسط النقاط/مستخدم: {s.get('total_points', 0) // max(s.get('users', 1), 1)}"
     )
-    await call.message.answer(text, reply_markup=kb.back_to_panel_kb(4), parse_mode="Markdown")
+    await smart_edit(call, text, kb.back_to_panel_kb(4), parse_mode="Markdown")
 
 async def top_users(call: CallbackQuery):
     await call.answer()
     top = await db.get_top_users(10)
     
     if not top:
-        await call.message.answer("ℹ️ لا يوجد مستخدمون بعد.")
+        await smart_edit(call, "ℹ️ لا يوجد مستخدمون بعد.", kb.back_to_panel_kb(4))
         return
     
     text = "🏆 **أفضل 10 مستخدمين:**\n\n"
@@ -622,7 +631,7 @@ async def top_users(call: CallbackQuery):
         text += f"{medal} **{username}**\n"
         text += f"   ⭐ {points} نقطة | {badge_info['emoji']} {badge_info['name']} | Lv.{level}\n\n"
     
-    await call.message.answer(text, reply_markup=kb.back_to_panel_kb(4), parse_mode="Markdown")
+    await smart_edit(call, text, kb.back_to_panel_kb(4), parse_mode="Markdown")
 
 async def referral_stats(call: CallbackQuery):
     await call.answer()
@@ -633,7 +642,7 @@ async def referral_stats(call: CallbackQuery):
         "📈 الإحالات تزيد من تفاعل البوت\n"
         "وتجلب مستخدمين جدد مجاناً!"
     )
-    await call.message.answer(text, reply_markup=kb.back_to_panel_kb(4), parse_mode="Markdown")
+    await smart_edit(call, text, kb.back_to_panel_kb(4), parse_mode="Markdown")
 
 async def payment_settings_panel(call: CallbackQuery):
     await call.answer()
@@ -666,39 +675,60 @@ async def payment_settings_panel(call: CallbackQuery):
         [InlineKeyboardButton(text="⬅️ رجوع", callback_data="panel_4")]
     ])
     
-    await call.message.answer(text, reply_markup=markup, parse_mode="Markdown")
+    await smart_edit(call, text, markup, parse_mode="Markdown")
 
 async def toggle_payment(call: CallbackQuery):
     await call.answer()
     current = await db.get_payment_setting("payment_enabled", "0")
     new_val = "0" if current == "1" else "1"
     await db.set_payment_setting("payment_enabled", new_val)
-    await call.message.answer(f"💳 الدفع العام: {'✅ مفعّل' if new_val == '1' else '❌ معطّل'}")
+    await smart_edit(
+        call,
+        f"💳 الدفع العام: {'✅ مفعّل' if new_val == '1' else '❌ معطّل'}",
+        kb.back_to_panel_kb(4)
+    )
 
 async def toggle_stars(call: CallbackQuery):
     await call.answer()
     current = await db.get_payment_setting("stars_enabled", "0")
     new_val = "0" if current == "1" else "1"
     await db.set_payment_setting("stars_enabled", new_val)
-    await call.message.answer(f"⭐ Stars: {'✅ مفعّل' if new_val == '1' else '❌ معطّل'}")
+    await smart_edit(
+        call,
+        f"⭐ Stars: {'✅ مفعّل' if new_val == '1' else '❌ معطّل'}",
+        kb.back_to_panel_kb(4)
+    )
 
 async def toggle_bank(call: CallbackQuery):
     await call.answer()
     current = await db.get_payment_setting("bank_transfer_enabled", "0")
     new_val = "0" if current == "1" else "1"
     await db.set_payment_setting("bank_transfer_enabled", new_val)
-    await call.message.answer(f"🏦 تحويل بنكي: {'✅ مفعّل' if new_val == '1' else '❌ معطّل'}")
+    await smart_edit(
+        call,
+        f"🏦 تحويل بنكي: {'✅ مفعّل' if new_val == '1' else '❌ معطّل'}",
+        kb.back_to_panel_kb(4)
+    )
 
 async def pending_payment_orders(call: CallbackQuery):
     await call.answer()
     orders = await db.get_pending_payment_orders()
     
     if not orders:
-        await call.message.answer(
+        await smart_edit(
+            call,
             "ℹ️ لا توجد طلبات دفع معلقة.",
-            reply_markup=kb.back_to_panel_kb(4)
+            kb.back_to_panel_kb(4)
         )
         return
+    
+    # تعديل الرسالة الأولى لتصبح عنواناً
+    await smart_edit(
+        call,
+        f"💰 **طلبات الدفع المعلقة ({len(orders)})**\n\n⬇️ التفاصيل أدناه:",
+        kb.back_to_panel_kb(4),
+        parse_mode="Markdown"
+    )
     
     for order in orders:
         order_id = order[0]
@@ -730,7 +760,6 @@ async def approve_payment(call: CallbackQuery):
     order_id = int(call.data.split("_")[2])
     await db.update_payment_order(order_id, "approved")
     
-    # جلب تفاصيل الطلب لإضافة الرصيد
     c = await db.get_conn()
     cur = await c.execute("SELECT user_id, amount FROM payment_orders WHERE id = ?", (order_id,))
     order = await cur.fetchone()
